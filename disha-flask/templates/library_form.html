@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title_suffix %} – {{ spec.label }}{% endblock %}
+{% block topbar_title %}<span data-t>{{ spec.label }}</span>{% endblock %}
+
+{% block content %}
+{% set V = item or draft or {} %}
+{% set D = V.get('data') or {} %}
+<div class="page-sub">
+  <a href="{{ url_for('library_item', kind=kind, item_id=item.id) if item else url_for('library', kind=kind) }}" data-t>← Back</a>
+</div>
+<div class="card">
+  <div class="card-title"><span>{{ spec.icon }} <span data-t>{{ ('Edit ' if item else 'Add ') ~ spec.singular }}</span></span></div>
+  <form method="POST" enctype="multipart/form-data" id="library-form">
+    <div class="form-grid">
+      <div class="fg2 full"><label for="l-title" data-t>{{ spec.title_label }}</label> 
+        <input id="l-title" name="title" required maxlength="300" value="{{ V.get('title', '') }}"></div>
+      <div class="fg2"><label for="l-date"><span data-t>{{ spec.date_label }}</span>{% if spec.date_required %} *{% endif %}</label>
+        <input id="l-date" type="date" name="item_date" value="{{ V.get('item_date') or '' }}" {% if spec.date_required %}required{% endif %}></div>
+      <div class="fg2"><label for="l-district" data-t>District</label>
+        <select id="l-district" name="district">
+          <option value="" data-t>— Not specific to a district —</option>
+          {% for d in C.PERIODIC_DISTRICTS %}<option value="{{ d }}" {% if V.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+        </select></div>
+      {% for fd in spec.fields %}
+      <div class="fg2 {% if fd.type == 'textarea' %}full{% endif %}">
+        <label for="d-{{ fd.key }}"><span data-t>{{ fd.label }}</span>{% if fd.required %} *{% endif %}</label>
+        {% if fd.type == 'textarea' %}
+          <textarea id="d-{{ fd.key }}" name="d_{{ fd.key }}" {% if fd.required %}required{% endif %}>{{ D.get(fd.key, '') }}</textarea>
+        {% elif fd.type == 'select' %}
+          <select id="d-{{ fd.key }}" name="d_{{ fd.key }}" {% if fd.required %}required{% endif %}>
+            <option value="" data-t>— Select —</option>
+            {% for o in fd.options %}<option value="{{ o }}" {% if D.get(fd.key) == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+          </select>
+        {% else %}
+          <input id="d-{{ fd.key }}" name="d_{{ fd.key }}" type="{{ 'date' if fd.type == 'date' else ('url' if fd.type == 'url' else ('number' if fd.type == 'number' else 'text')) }}" value="{{ D.get(fd.key, '') }}" {% if fd.required %}required{% endif %}>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="sec-div"><span data-t>🏷️ {{ 'Tag / subject of the issue' if kind == 'news' else 'Issue › Subject › Sub-subject' }}</span>{% if kind == 'news' %} *{% endif %}</div>
+    <div class="hint" style="margin-top:-4px" data-t>Tick the issue. Its subjects open below it; tick the ones that apply.</div>
+    {% set chosen = V.get('tag_paths') or [] %}
+    <div class="tag-tree">
+      {% for issue in issue_tree %}
+      <div class="tt-issue">
+        <label class="chip"><input type="checkbox" name="tagpath" value="{{ issue.name }}" {% if issue.name in chosen %}checked{% endif %} onchange="tagToggle(this)"><span data-t>{{ issue.name }}</span></label>
+        {% if issue.subjects %}
+        <div class="tt-children">
+          {% for s in issue.subjects %}
+          {% set sp = issue.name ~ T.SEP ~ s.name %}
+          <div class="tt-subject">
+            <label><input type="checkbox" name="tagpath" value="{{ sp }}" {% if sp in chosen %}checked{% endif %} onchange="tagToggle(this)"> <span data-t>{{ s.name }}</span></label>
+            {% if s.subs %}
+            <div class="tt-children">
+              {% for sub in s.subs %}{% set ssp = sp ~ T.SEP ~ sub %}
+              <label><input type="checkbox" name="tagpath" value="{{ ssp }}" {% if ssp in chosen %}checked{% endif %} onchange="tagToggle(this)"> <span data-t>{{ sub }}</span></label>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% set known = T.all_paths(issue_tree) %}
+      {% for p in chosen if p not in known %}
+      <div class="tt-issue"><label class="chip"><input type="checkbox" name="tagpath" value="{{ p }}" checked><span>{{ p }}</span></label> <small class="muted" data-t>(no longer in the list)</small></div>
+      {% endfor %}
+    </div>
+
+    <div class="sec-div" data-t>📎 Attachments</div>
+    <div class="hint" style="margin-top:-4px"><span data-t>{{ 'Newspaper clipping (PDF or photo) or video (MP4).' if kind == 'news' else 'Photos, videos, PDFs or documents.' }}</span> <span data-t>Up to</span> {{ C.MAX_ATTACHMENTS }} <span data-t>files</span>, {{ C.MAX_FILE_MB }} MB <span data-t>each</span>.</div>
+    {% if item and item.attachments %}
+    <div class="check-grid">
+      {% for f in item.attachments %}
+      <label><input type="checkbox" name="keep_file" value="a{{ loop.index0 }}" checked> {{ f.name }}</label>
+      {% endfor %}
+    </div>
+    <div class="hint" style="margin-top:-4px" data-t>Untick a file to remove it from this entry.</div>
+    {% endif %}
+    <input type="file" name="files" multiple accept="{{ '.' ~ C.LIBRARY_EXTENSIONS|sort|join(',.') }}" onchange="checkLibFiles(this)">
+
+    <div class="btn-group" style="margin-top:16px">
+      <button type="submit" class="btn btn-primary">{{ '💾' if item else '＋' }} <span data-t>{{ 'Save Changes' if item else 'Publish' }}</span></button>
+      <a href="{{ url_for('library_item', kind=kind, item_id=item.id) if item else url_for('library', kind=kind) }}" class="btn btn-secondary" data-t>Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const MAX_ATTACH = {{ C.MAX_ATTACHMENTS }};
+const MAX_FILE_MB = {{ C.MAX_FILE_MB }};
+function libAlert(msg) {
+  let el = document.getElementById('form-alert');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'form-alert'; el.className = 'flash-error';
+    document.querySelector('#library-form .tag-tree').before(el);
+  }
+  el.textContent = '⚠ ' + msg;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function checkLibFiles(input) {
+  const kept = document.querySelectorAll('input[name=keep_file]:checked').length;
+  if (input.files.length + kept > MAX_ATTACH) {
+    libAlert(tr('Too many files.') + ' ' + MAX_ATTACH);
+    input.value = '';
+    return;
+  }
+  for (const f of input.files) {
+    if (f.size > MAX_FILE_MB * 1024 * 1024) {
+      libAlert(f.name + ': ' + tr('File is larger than the limit.') + ' ' + MAX_FILE_MB + ' MB');
+      input.value = '';
+      return;
+    }
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  refreshTagTree();
+  const form = document.getElementById('library-form');
+  form.addEventListener('submit', e => {
+    if ({{ (kind == 'news')|tojson }} && !form.querySelector('input[name=tagpath]:checked')) {
+      e.preventDefault();
+      libAlert(tr('Please select the tag / subject of the issue.'));
+    }
+  });
+});
+</script>
+{% endblock %}

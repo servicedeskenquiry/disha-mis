@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title_suffix %} – {{ spec.label }}{% endblock %}
+{% block topbar_title %}<span data-t>{{ spec.label }}</span>{% endblock %}
+
+{% block content %}
+<div class="list-head">
+  <div class="page-sub" style="margin:0" data-t>{{ spec.intro }}</div>
+  {% if session.get('mode') == 'admin' %}
+  <a href="{{ url_for('library_new', kind=kind) }}" class="btn btn-primary btn-sm">＋ <span data-t>Add {{ spec.singular }}</span></a>
+  {% endif %}
+</div>
+
+<form method="GET" class="filter-form">
+  <select name="year" aria-label="Year">
+    <option value="" data-t>All years</option>
+    {% for y in years %}<option value="{{ y }}" {% if f.get('year') == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+  </select>
+  <select name="district" aria-label="District">
+    <option value="" data-t>All districts</option>
+    {% for d in C.PERIODIC_DISTRICTS %}<option value="{{ d }}" {% if f.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+  </select>
+  <select name="tag" aria-label="Issue tag">
+    <option value="" data-t>All tags</option>
+    {% for t in issue_tags %}<option value="{{ t }}" {% if f.get('tag') == t %}selected{% endif %} data-t>{{ t }}</option>{% endfor %}
+  </select>
+  <input type="search" name="q" value="{{ f.get('q', '') }}" placeholder="Search…" data-tp aria-label="Search">
+  <button type="submit" class="btn btn-primary btn-sm" data-t>Filter</button>
+  {% if f %}<a href="{{ url_for('library', kind=kind) }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
+</form>
+
+<div class="page-sub">{{ items|length }} <span data-t>of</span> {{ total }} <span data-t>entries</span></div>
+
+<div class="lib-grid">
+  {% for it in items %}
+  <a class="card lib-card" href="{{ url_for('library_item', kind=kind, item_id=it.id) }}">
+    <div class="lib-top">
+      <span class="lib-icon">{{ spec.icon }}</span>
+      <span class="lib-date">{{ it.item_date|dt if it.item_date else '' }}</span>
+    </div>
+    <div class="lib-title">{{ it.title }}</div>
+    <div class="lib-meta">
+      {% if kind == 'news' %}{{ it.data.get('media_house', '') }}{% if it.data.get('media_type') %} · <span data-t>{{ it.data.media_type }}</span>{% endif %}
+      {% elif kind == 'scheme' %}{{ it.data.get('department', '') }}{% if it.data.get('level') %} · <span data-t>{{ it.data.level }}</span>{% endif %}
+      {% else %}{{ it.data.get('people', '') }}{% endif %}
+      {% if it.district %} · <span data-t>{{ it.district }}</span>{% endif %}
+    </div>
+    <div>{% for p in T.leaf_paths(it.tag_paths)[:3] %}<span class="tag">{% for part in p.split(T.SEP) %}{% if not loop.first %} › {% endif %}<span data-t>{{ part }}</span>{% endfor %}</span>{% endfor %}</div>
+    <div class="lib-foot">{% if it.attachments %}📎 {{ it.attachments|length }} · {% endif %}<span data-t>Added by</span> {{ it.created_by_name }}</div>
+  </a>
+  {% else %}
+  <div class="card empty" data-t>Nothing here yet.</div>
+  {% endfor %}
+</div>
+{% endblock %}

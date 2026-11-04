@@ -303,7 +303,7 @@
           <textarea name="change_note" id="f-note" style="min-height:55px" {% if report.status in C.RETURNED_STATUSES and role == C.BACK_OFFICE %}required{% endif %}></textarea>
         </div>
       </div>
-      {% if is_admin and report.status in C.RETURNED_STATUSES %}
+      {% if (is_admin or role == C.APPROVER) and report.status in C.RETURNED_STATUSES %}
       <label class="setting-row" style="border:none"><input type="checkbox" name="resubmit" value="1" checked> <span data-t>Mark as Resubmitted (send back to the Approver)</span></label>
       {% endif %}
       {% endif %}

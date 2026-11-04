@@ -1,3 +1,17 @@
+# Phase 6: Super Admin, approver editing, calendar year, full reports, new sections (02.11.2026)
+
+Run `supabase_phase6.sql` in the Supabase SQL Editor **before** uploading this code.
+
+| Item | Where |
+|---|---|
+| **Super Admin** role. Can do everything; only a Super Admin can create, promote, demote or change a Super Admin, restore a backup, or edit / review / unlock / hide a report or entry a Super Admin made. Accounts that already had the role "Super Admin" in Supabase become Super Admins. If none exists, an Admin can appoint the first one once in User Management. There is always at least one active Super Admin (once one exists) and one active Admin-level account | `config.SUPER_ADMIN`, `is_protected`, `/users` |
+| **Approver can edit** every report of their districts, in any status (approved reports stay approved). Every edit is in the History with who, role, when and which fields changed; "Last edited" shown on the report | `can_edit`, `report_detail.html` |
+| **Calendar year** (January–December) Year and Month filters on the Dashboard, Reports Dashboard, All Reports, Approval Queue and Export; default all years. Monthly Report Tracker now January–December. Quarterly / half-yearly / annual report periods are unchanged (April–March) | `analytics.report_year`, `month_axis`, `_filters.html` |
+| **Full report downloads**: Word, PDF and Excel show the complete designed report (letterhead, all fields, participants, tags, activity format, description, remarks, attachments list, comments, history). One report with attachments → ZIP (report + attachments as separate files); without → plain file. Several reports → ZIP with a summary and a folder per report (attachments up to 300 MB / 75 seconds; the rest listed in READ_ME.txt). Option on Export to leave attachments out. PowerPoint unchanged | `report_doc.py`, `/export/<fmt>` |
+| **Case Studies, Govt. Schemes, News & Media**: any logged-in user adds entries, published at once (status kept for an approval step later); creator or Admin edits / deletes; guests can read. Files go to the same Backblaze B2 storage. Included in backups and restore | `config.LIBRARY_KINDS`, `/library/<kind>`, table `library_items` |
+| **Media** page: photos and videos already attached to reports (no copies, no extra storage), filter by date range, district, block, tag and type | `/media` |
+| Bengali and Hindi text for the new screens (needs a native speaker's review) | `i18n_bn.js`, `i18n_hi.js` |
+
 # Phase 5: Hindi, live updates, final test (revised module, 30.10.2026)
 
 No database change: just upload the code.

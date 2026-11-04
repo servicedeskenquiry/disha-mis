@@ -89,8 +89,9 @@ FILE_STORAGE = "b2" if b2.ENABLED else ("supabase" if supabase else "local")
 _REPORTS = demo_data.build_reports()
 _USERS = {}   # username -> user dict; empty means "demo logins active"
 _SETTINGS = {}
+_LIBRARY = []   # Case Studies, Govt. Schemes, News & Media (demo backend)
 DEMO_USERS = {
-    "admin": {"username": "admin", "full_name": "Admin User", "role": C.ADMIN,
+    "admin": {"username": "admin", "full_name": "Admin User", "role": C.SUPER_ADMIN,
               "districts": [], "active": True,
               "password_hash": generate_password_hash("admin123")},
     "approver": {"username": "approver", "full_name": "Approver User", "role": C.APPROVER,
@@ -256,6 +257,28 @@ def save_file(filename, content, content_type):
     return None, path, "local"
 
 
+def read_file(f):
+    """The bytes of a stored attachment (for downloads with attachments)."""
+    path = f.get("path")
+    if not path:
+        raise StoreError(f"{f.get('name') or 'File'} has no stored copy.")
+    if f.get("storage") == "b2" or (b2.ENABLED and not f.get("url") and f.get("storage") != "local"):
+        try:
+            return b2.get(b2.ATTACHMENT_PREFIX + path)
+        except b2.B2Error as e:
+            raise StoreError(str(e))
+    if f.get("storage") == "supabase" and supabase:
+        try:
+            return supabase.storage.from_(BUCKET).download(path)
+        except Exception as e:
+            raise StoreError(f"Could not download {f.get('name')}: {e}")
+    full = os.path.normpath(os.path.join(LOCAL_UPLOAD_DIR, path))
+    if not full.startswith(os.path.normpath(LOCAL_UPLOAD_DIR) + os.sep) or not os.path.exists(full):
+        raise StoreError(f"{f.get('name') or path} was not found.")
+    with open(full, "rb") as fh:
+        return fh.read()
+
+
 def files_to_migrate(reports):
     """Attachments still held in Supabase Storage (not yet copied to B2)."""
     n = 0
@@ -315,7 +338,7 @@ def migrate_files_to_b2(time_budget=20):
 # ─────────────────────────────────────────────
 def _normalise_user(u):
     u = dict(u)
-    u["role"] = C.ROLE_ALIASES.get(u.get("role"), u.get("role"))
+    # "Super Admin" is a role of its own since Phase 6 (before, it meant Admin)
     districts = u.get("districts") or []
     if not districts and u.get("district"):
         districts = [u["district"]]     # accounts from before Phase 2
@@ -372,6 +395,111 @@ def save_user(user, is_new):
 
 
 # ─────────────────────────────────────────────
+# Case Studies, Govt. Schemes, News & Media (table library_items, Phase 6)
+# ─────────────────────────────────────────────
+LIBRARY_MISSING = ("The Case Studies / Govt. Schemes / News & Media table is not set up yet. "
+                   "Run supabase_phase6.sql in the Supabase SQL Editor.")
+
+
+def _normalise_item(it):
+    it = dict(it)
+    for k in ("tag_paths", "attachments", "history"):
+        if it.get(k) is None:
+            it[k] = []
+    if it.get("data") is None:
+        it["data"] = {}
+    for k in ("title", "district", "status", "created_by", "created_by_name"):
+        it[k] = it.get(k) or ""
+    it["item_date"] = str(it.get("item_date") or "")[:10]
+    return it
+
+
+def list_library(kind=None):
+    """Entries of one section (or all), newest date first."""
+    if supabase:
+        try:
+            rows, start, page = [], 0, 1000
+            while True:
+                q = supabase.table("library_items").select("*")
+                if kind:
+                    q = q.eq("kind", kind)
+                res = q.order("id", desc=True).range(start, start + page - 1).execute()
+                batch = res.data or []
+                rows.extend(batch)
+                if len(batch) < page:
+                    break
+                start += page
+        except Exception as e:
+            log.exception("Library read failed")
+            raise StoreError(LIBRARY_MISSING if "library_items" in str(e) else
+                             f"Could not read {kind or 'entries'}: {e}")
+    else:
+        rows = [dict(r) for r in _LIBRARY if not kind or r.get("kind") == kind]
+    items = [_normalise_item(r) for r in rows]
+    return sorted(items, key=lambda i: (i["item_date"], i.get("id") or 0), reverse=True)
+
+
+def get_library_item(item_id):
+    if supabase:
+        try:
+            res = supabase.table("library_items").select("*").eq("id", item_id).limit(1).execute()
+            return _normalise_item(res.data[0]) if res.data else None
+        except Exception as e:
+            log.exception("Library read failed")
+            raise StoreError(LIBRARY_MISSING if "library_items" in str(e) else
+                             f"Could not read the entry: {e}")
+    it = next((r for r in _LIBRARY if r["id"] == item_id), None)
+    return _normalise_item(it) if it else None
+
+
+def save_library_item(data, item_id=None):
+    """Insert (item_id None) or update an entry; returns its id."""
+    data = dict(data)
+    if not data.get("item_date"):
+        data["item_date"] = None
+    if supabase:
+        try:
+            if item_id is None:
+                data.setdefault("created_at", now_iso())
+                res = supabase.table("library_items").insert(data).execute()
+                return res.data[0]["id"] if res.data else None
+            data["updated_at"] = now_iso()
+            res = supabase.table("library_items").update(data).eq("id", item_id).execute()
+            if not res.data:
+                raise StoreError("The entry was not found, or the update was blocked.")
+            return item_id
+        except StoreError:
+            raise
+        except Exception as e:
+            log.exception("Library save failed")
+            raise StoreError(LIBRARY_MISSING if "library_items" in str(e) else
+                             f"Could not save the entry: {e}")
+    if item_id is None:
+        data["id"] = max((r["id"] for r in _LIBRARY), default=0) + 1
+        data.setdefault("created_at", now_iso())
+        _LIBRARY.append(data)
+        return data["id"]
+    for r in _LIBRARY:
+        if r["id"] == item_id:
+            data["updated_at"] = now_iso()
+            r.update(data)
+            return item_id
+    raise StoreError("Entry not found")
+
+
+def delete_library_item(item_id):
+    """Removes the entry. Its files stay in storage (and in backups)."""
+    if supabase:
+        try:
+            supabase.table("library_items").delete().eq("id", item_id).execute()
+            return
+        except Exception as e:
+            log.exception("Library delete failed")
+            raise StoreError(f"Could not delete the entry: {e}")
+    _LIBRARY[:] = [r for r in _LIBRARY if r["id"] != item_id]
+
+
+# ─────────────────────────────────────────────
 # Backup and restore (whole database)
 # ─────────────────────────────────────────────
 # ─────────────────────────────────────────────
@@ -414,9 +542,10 @@ def save_settings(changes):
     _settings_cache["value"] = None
 
 
-BACKUP_TABLES = {"reports": "id", "app_users": "username", "app_settings": "key"}
-# Backups made before Phase 2 have no app_settings
-OPTIONAL_BACKUP_TABLES = {"app_settings"}
+BACKUP_TABLES = {"reports": "id", "app_users": "username", "app_settings": "key",
+                 "library_items": "id"}
+# Backups made before Phase 2 have no app_settings, before Phase 6 no library_items
+OPTIONAL_BACKUP_TABLES = {"app_settings", "library_items"}
 
 
 def dump_tables():
@@ -447,7 +576,8 @@ def dump_tables():
     else:
         tables = {"reports": [dict(r) for r in sorted(_REPORTS, key=lambda r: r["id"])],
                   "app_users": [dict(u) for u in sorted(_USERS.values(), key=lambda u: u["username"])],
-                  "app_settings": [{"key": k, "value": v} for k, v in sorted(_SETTINGS.items())]}
+                  "app_settings": [{"key": k, "value": v} for k, v in sorted(_SETTINGS.items())],
+                  "library_items": [dict(r) for r in sorted(_LIBRARY, key=lambda r: r["id"])]}
     return {"app": "disha-mis", "version": 1, "created_at": now_iso(),
             "backend": BACKEND, "tables": tables}
 
@@ -480,5 +610,7 @@ def restore_tables(payload):
     if "app_settings" in payload["tables"]:
         _SETTINGS.clear()
         _SETTINGS.update({row["key"]: row["value"] for row in payload["tables"]["app_settings"]})
+    if "library_items" in payload["tables"]:
+        _LIBRARY[:] = [dict(r) for r in payload["tables"]["library_items"]]
     _settings_cache["value"] = None
     return counts

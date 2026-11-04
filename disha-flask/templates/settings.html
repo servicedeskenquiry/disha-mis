@@ -77,18 +77,21 @@
   <div class="card-title" data-t>Who can do what</div>
   <div class="table-scroll">
   <table>
-    <thead><tr><th data-t>Action</th><th data-t>Admin</th><th data-t>Approver</th><th data-t>Back Office</th><th data-t>Guest</th></tr></thead>
+    <thead><tr><th data-t>Action</th><th data-t>Super Admin</th><th data-t>Admin</th><th data-t>Approver</th><th data-t>Back Office</th><th data-t>Guest</th></tr></thead>
     <tbody>
       {% for row in [
-        ('View reports', 'All', 'Own districts', 'Own entries, or all if allowed above', 'As allowed above'),
-        ('Enter / verify data', '✔', '✘', '✔', '✘'),
-        ('Tag issues & subjects', '✔', '✘', '✔', '✘'),
-        ('Approve / reject / raise query', '✔', '✔', '✘', '✘'),
-        ('Add comment', '✔', '✔', '✔', 'If allowed above'),
-        ('Issue-wise search', '✔', '✔', '✔', 'Limited'),
-        ('Download reports', '✔', '✔', 'Own, if allowed above', '✘'),
-        ('Correct an approved report', '✔', '✘', '✘', '✘'),
-        ('Manage users, settings, backup', '✔', '✘', '✘', '✘'),
+        ('View reports', 'All', 'All', 'Own districts', 'Own entries, or all if allowed above', 'As allowed above'),
+        ('Enter / verify data', '✔', '✔', '✘', '✔', '✘'),
+        ('Tag issues & subjects', '✔', '✔', '✘', '✔', '✘'),
+        ('Edit / correct reports', '✔', '✔', 'Own districts, any status', 'Own, until approved', '✘'),
+        ('Approve / reject / raise query', '✔', '✔', '✔', '✘', '✘'),
+        ('Add comment', '✔', '✔', '✔', '✔', 'If allowed above'),
+        ('Issue-wise search', '✔', '✔', '✔', '✔', 'Limited'),
+        ('Download reports', '✔', '✔', '✔', 'Own, if allowed above', '✘'),
+        ('Add case studies, schemes, news', '✔', '✔', '✔', '✔', '✘'),
+        ('Manage users, settings, backup', '✔', '✔', '✘', '✘', '✘'),
+        ('Create or change Super Admins, restore a backup', '✔', '✘', '✘', '✘', '✘'),
+        ("Change a Super Admin's account or reports", '✔', '✘', '✘', '✘', '✘'),
       ] %}
       <tr>{% for cell in row %}<td {% if loop.first %}data-t{% endif %}>{% if not loop.first %}<span data-t>{{ cell }}</span>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
       {% endfor %}

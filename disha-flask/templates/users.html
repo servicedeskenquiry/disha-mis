@@ -11,9 +11,15 @@
 {% endmacro %}
 
 {% block content %}
+{% set grantable = C.ROLES if can_grant_super else C.ROLES[1:] %}
+{% if no_super_admin and not demo_active %}
+<div class="flash-warn">
+  ⭐ <span data-t>There is no Super Admin yet. Choose “Super Admin” in the Role column of the account that should control the whole platform (for example your own). After that, only a Super Admin can create or change Super Admins.</span>
+</div>
+{% endif %}
 {% if demo_active %}
 <div class="flash-warn">
-  ⚠ <span data-t>The demo logins are active because no users exist yet. Create an Admin account for yourself first: once any user exists, the demo logins stop working.</span>
+  ⚠ <span data-t>The demo logins are active because no users exist yet. Create a Super Admin account for yourself first: once any user exists, the demo logins stop working.</span>
 </div>
 {% endif %}
 
@@ -24,7 +30,7 @@
     <div class="fg2"><label data-t>Full Name</label><input name="full_name"></div>
     <div class="fg2"><label data-t>Password</label><input type="password" name="password" minlength="8" required autocomplete="new-password"></div>
     <div class="fg2"><label data-t>Role</label>
-      <select name="role">{% for r in C.ROLES %}<option value="{{ r }}" {% if demo_active and r == C.ADMIN %}selected{% endif %} data-t>{{ r }}</option>{% endfor %}</select>
+      <select name="role">{% for r in grantable %}<option value="{{ r }}" {% if (demo_active and r == C.SUPER_ADMIN) or (not demo_active and r == C.BACK_OFFICE) %}selected{% endif %} data-t>{{ r }}</option>{% endfor %}</select>
     </div>
     <div class="fg2 full" style="grid-column:1/-1">
       <label data-t>Districts</label>
@@ -44,12 +50,22 @@
     <thead><tr><th data-t>Username</th><th data-t>Full Name</th><th data-t>Role</th><th data-t>Districts</th><th data-t>Status</th><th data-t>Reset Password</th></tr></thead>
     <tbody>
       {% for u in users %}
-      <tr>
+      {% if protected_user(u) %}
+      <tr class="row-protected">
         <td><strong>{{ u.username }}</strong></td>
+        <td>{{ u.full_name }}</td>
+        <td><span class="pill pill-super" data-t>⭐ Super Admin</span></td>
+        <td>{% if u.districts %}{{ u.districts|join(', ') }}{% else %}<span data-t>All districts</span>{% endif %}</td>
+        <td>{% if u.active %}<span data-t>Active</span>{% else %}<span data-t>Disabled</span>{% endif %}</td>
+        <td class="muted">🔒 <span data-t>Only a Super Admin can change this account</span></td>
+      </tr>
+      {% else %}
+      <tr>
+        <td><strong>{{ u.username }}</strong>{% if u.role == C.SUPER_ADMIN %} ⭐{% endif %}</td>
         <td>{{ u.full_name }}</td>
         <td>
           <form method="POST" action="{{ url_for('user_update', username=u.username) }}">
-            <select name="role" onchange="this.form.submit()">{% for r in C.ROLES %}<option value="{{ r }}" {% if u.role == r %}selected{% endif %} data-t>{{ r }}</option>{% endfor %}</select>
+            <select name="role" data-was="{{ u.role }}" onchange="if (this.value === 'Super Admin' && !confirm(tr('Make this user a Super Admin? A Super Admin controls the whole platform, and no Admin can change their account.'))) { this.value = this.dataset.was; return; } this.form.submit()">{% for r in grantable %}<option value="{{ r }}" {% if u.role == r %}selected{% endif %} data-t>{{ r }}</option>{% endfor %}{% if u.role not in grantable %}<option value="{{ u.role }}" selected data-t>{{ u.role }}</option>{% endif %}</select>
           </form>
         </td>
         <td style="min-width:180px">
@@ -77,6 +93,7 @@
           </form>
         </td>
       </tr>
+      {% endif %}
       {% else %}
       <tr><td colspan="6" class="empty" data-t>No users yet.</td></tr>
       {% endfor %}

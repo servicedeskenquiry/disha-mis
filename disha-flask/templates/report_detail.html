@@ -21,15 +21,17 @@
   <div class="btn-group" style="margin:0">
     <a href="{{ url_for('reports', rtype=report.rtype) }}" class="btn btn-secondary btn-sm" data-t>← Back to list</a>
     {% if can_edit(report) %}
-    <a href="{{ url_for('report_edit', report_id=report.id) }}" class="btn btn-primary btn-sm">✏️ <span data-t>{{ 'Answer and resubmit' if report.status in C.RETURNED_STATUSES and role == C.BACK_OFFICE else ('Correct (Admin override)' if report.status == 'Approved' else 'Edit') }}</span></a>
+    <a href="{{ url_for('report_edit', report_id=report.id) }}" class="btn btn-primary btn-sm">✏️ <span data-t>{{ 'Answer and resubmit' if report.status in C.RETURNED_STATUSES and role == C.BACK_OFFICE else (('Correct (Admin override)' if is_admin else 'Correct approved report') if report.status == 'Approved' else 'Edit') }}</span></a>
     {% endif %}
   </div>
   {% if can_download and (role != C.BACK_OFFICE or is_own(report)) %}
+  {% set has_files = report.attachments or report.archive_refs %}
   <div class="export-btns">
-    <span data-t>Download</span>:
-    {% for fmt, label in [('docx','Word'),('pdf','PDF'),('xlsx','Excel'),('pptx','PPT')] %}
+    <span data-t>Download full report</span>{% if has_files %} <small class="muted">(<span data-t>ZIP with attachments</span>)</small>{% endif %}:
+    {% for fmt, label in [('docx','Word'),('pdf','PDF'),('xlsx','Excel')] %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('export_file', fmt=fmt, id=report.id) }}">{{ label }}</a>
     {% endfor %}
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('export_file', fmt='pptx', id=report.id) }}">PPT</a>
   </div>
   {% endif %}
 </div>
@@ -65,6 +67,10 @@
     {% if report.source_channel %}<div class="meta-item"><div class="meta-label" data-t>Source</div><div class="meta-value" data-t>{{ report.source_channel }}</div></div>{% endif %}
     <div class="meta-item"><div class="meta-label" data-t>Submitted by</div><div class="meta-value">{{ report.submitted_by }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>Submitted</div><div class="meta-value">{{ report.created_at|dt }}</div></div>
+    {% set edits = report.history|selectattr('changes')|list %}
+    {% if edits and session.get('mode') == 'admin' %}
+    <div class="meta-item"><div class="meta-label" data-t>Last edited</div><div class="meta-value">{{ edits[-1].by }}{% if edits[-1].role %} (<span data-t>{{ edits[-1].role }}</span>){% endif %} · {{ edits[-1].at|dt(true) }}</div></div>
+    {% endif %}
   </div>
 
   {% if report.tag_paths or report.tags %}
@@ -181,7 +187,7 @@
   <div class="card-title" data-t>Approval</div>
   {% if report.status == 'Approved' %}
     <div class="locked-note">🔒 <span data-t>Approved and locked</span>{% if report.approved_by %} · {{ report.approved_by }} · {{ report.approved_at|dt }}{% endif %}</div>
-    {% if is_admin %}
+    {% if is_admin and not report_protected(report) %}
     <form method="POST" action="{{ url_for('report_unlock', report_id=report.id) }}" class="review-box" onsubmit="return confirm(tr('Unlock this report and move it back to Pending?'))">
       <textarea name="comment" placeholder="Reason for unlocking (optional)" data-tp></textarea>
       <button type="submit" class="btn btn-secondary btn-sm" data-t>🔓 Unlock (move back to Pending)</button>
@@ -196,13 +202,15 @@
         <button type="submit" name="action" value="reject" class="btn btn-reject btn-sm" data-t>❌ Reject</button>
       </div>
     </form>
+  {% elif report_protected(report) and can_approve %}
+    <div class="empty" data-t>⭐ Entered by a Super Admin: only a Super Admin can review or change this report.</div>
   {% elif report.status in C.RETURNED_STATUSES %}
     <div class="empty" data-t>Waiting for Back Office to respond.</div>
   {% else %}
     <div class="empty" data-t>Waiting for an Approver.</div>
   {% endif %}
 
-  {% if is_admin %}
+  {% if is_admin and not report_protected(report) %}
   <div class="sec-div" style="margin-top:14px" data-t>Guest visibility</div>
   <form method="POST" action="{{ url_for('report_guest_visibility', report_id=report.id) }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px">
     {% if report.guest_hidden %}
@@ -220,12 +228,12 @@
 
 {% if report.history %}
 <div class="card">
-  <div class="card-title" data-t>🕑 History</div>
+  <div class="card-title"><span data-t>🕑 History</span> <small class="muted" data-t>Who submitted, edited, reviewed or unlocked this report, and when</small></div>
   <ul class="history">
     {% for h in report.history|reverse %}
     <li>
       <strong data-t>{{ h.action }}</strong> · {{ h.by }}{% if h.role %} (<span data-t>{{ h.role }}</span>){% endif %} · <span class="h-when">{{ h.at|dt(true) }}</span>
-      {% if h.changes %}<div class="h-when"><span data-t>Changed</span>: {{ h.changes|join(', ') }}</div>{% endif %}
+      {% if h.changes %}<div class="h-when"><span data-t>Changed</span>: {% for k in h.changes %}<span data-t>{{ C.FIELD_LABELS.get(k, k) }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
       {% if h.note %}<div class="h-note">{{ h.note }}</div>{% endif %}
     </li>
     {% endfor %}

@@ -306,16 +306,31 @@ ALLOWED_EXTENSIONS = {
 # ─────────────────────────────────────────────
 # Roles
 # ─────────────────────────────────────────────
+SUPER_ADMIN = "Super Admin"
 ADMIN = "Admin"
 APPROVER = "Approver"
 BACK_OFFICE = "Back Office"
-ROLES = [ADMIN, APPROVER, BACK_OFFICE]
-# Older accounts were created as "Super Admin"
-ROLE_ALIASES = {"Super Admin": ADMIN}
+ROLES = [SUPER_ADMIN, ADMIN, APPROVER, BACK_OFFICE]
+# Roles with Admin powers. A Super Admin can do everything an Admin can, and
+# only a Super Admin can create, change or remove another Super Admin. No
+# Admin or Approver can change a Super Admin's account or work.
+ADMIN_ROLES = (SUPER_ADMIN, ADMIN)
 ROLE_HELP = {
-    ADMIN: "Full control: all reports, approvals, users, settings, backups.",
-    APPROVER: "Reviews reports of their districts: approve, raise query, reject.",
+    SUPER_ADMIN: "Controls the whole platform, including other Admins and Super Admins. "
+                 "Nobody else can change a Super Admin's account or work.",
+    ADMIN: "Full control: all reports, approvals, users, settings, backups (but not Super Admins).",
+    APPROVER: "Reviews and corrects reports of their districts: approve, raise query, reject, edit.",
     BACK_OFFICE: "Enters and tags reports, answers queries. Sees own entries.",
+}
+
+# Names of report fields, for the edit history ("Changed: …")
+FIELD_LABELS = {
+    "district": "District", "block": "Block", "gp": "Gram Panchayat", "village": "Village",
+    "source_channel": "Source", "activity": "Activity type", "period": "Date / period",
+    "location": "Venue", "participants": "Participants", "tag_paths": "Issue tags",
+    "details": "Activity format", "description": "Description", "remarks": "Remarks",
+    "submitted_by": "Submitted by", "attachments": "Attachments",
+    "archive_refs": "Archive files",
 }
 
 # Defaults for Admin › Settings (stored in the app_settings table)
@@ -329,3 +344,74 @@ DEFAULT_SETTINGS = {
     "backoffice_see_all": False,      # read-only view of every report
     "issue_tree": DEFAULT_ISSUE_TREE,
 }
+
+# ─────────────────────────────────────────────
+# Case Studies, Govt. Schemes and News & Media (Phase 6)
+# Every logged-in user can add an entry; it is published at once. `status`
+# is stored on every entry so an approval step can be added later.
+# Common fields on every entry: title, date, district, issue tags and up to
+# MAX_ATTACHMENTS files. The fields below are each section's own.
+# Field types as for activity formats: text, textarea, number, date, url,
+# select (with "options"). "required": True makes a field compulsory.
+# ─────────────────────────────────────────────
+LIBRARY_KINDS = {
+    "case_study": {
+        "label": "Case Studies", "singular": "Case Study", "icon": "📌",
+        "title_label": "Title of the case study", "date_label": "Date",
+        "date_required": True,
+        "intro": "Stories of change from the field: the problem, what was done and the result.",
+        "fields": [
+            {"key": "block",        "label": "Block",                               "type": "text"},
+            {"key": "village",      "label": "Village",                             "type": "text"},
+            {"key": "people",       "label": "Person / group / community involved", "type": "text"},
+            {"key": "background",   "label": "Background / problem",                "type": "textarea", "required": True},
+            {"key": "intervention", "label": "What was done (intervention)",        "type": "textarea", "required": True},
+            {"key": "outcome",      "label": "Outcome / impact",                    "type": "textarea", "required": True},
+            {"key": "quote",        "label": "Quote / testimony",                   "type": "textarea"},
+            {"key": "next_steps",   "label": "Follow-up / next steps",              "type": "textarea"},
+            {"key": "report_refs",  "label": "Related report numbers (e.g. 12, 45)", "type": "text"},
+        ],
+    },
+    "scheme": {
+        "label": "Govt. Schemes", "singular": "Govt. Scheme", "icon": "🏛️",
+        "title_label": "Scheme name", "date_label": "Launch / notification date",
+        "date_required": False,
+        "intro": "Government schemes for fishers and fish workers: who is eligible, the benefits and how to apply.",
+        "fields": [
+            {"key": "department",   "label": "Department / ministry",  "type": "text", "required": True},
+            {"key": "level",        "label": "Level", "type": "select", "required": True,
+             "options": ["Central", "State", "District", "Other"]},
+            {"key": "scheme_status", "label": "Scheme status", "type": "select",
+             "options": ["Active", "Closed", "Announced / upcoming"]},
+            {"key": "eligibility",  "label": "Who is eligible",          "type": "textarea", "required": True},
+            {"key": "benefits",     "label": "Benefits",                 "type": "textarea", "required": True},
+            {"key": "how_to_apply", "label": "How to apply",             "type": "textarea"},
+            {"key": "documents",    "label": "Documents required",       "type": "textarea"},
+            {"key": "last_date",    "label": "Last date to apply",       "type": "date"},
+            {"key": "link",         "label": "Official link",            "type": "url"},
+            {"key": "disha_role",   "label": "DISHA's role / notes",     "type": "textarea"},
+        ],
+    },
+    "news": {
+        "label": "News & Media", "singular": "News / Media item", "icon": "📰",
+        "title_label": "Headline / title", "date_label": "Date of publication / broadcast",
+        "date_required": True,
+        "intro": "Newspaper, TV, online and radio coverage, with the clipping or video attached.",
+        "fields": [
+            {"key": "media_house",  "label": "Media house name", "type": "text", "required": True},
+            {"key": "media_type",   "label": "Media type", "type": "select", "required": True,
+             "options": ["Newspaper / print", "TV", "Online / web", "Radio", "Social media", "Other"]},
+            {"key": "language",     "label": "Language", "type": "select",
+             "options": ["Bengali", "English", "Hindi", "Other"]},
+            {"key": "link",         "label": "Link (if online)", "type": "url"},
+            {"key": "summary",      "label": "Summary",          "type": "textarea"},
+        ],
+    },
+}
+LIBRARY_KEYS = list(LIBRARY_KINDS)
+# News & Media clippings: PDF, photos and videos
+LIBRARY_EXTENSIONS = ALLOWED_EXTENSIONS
+
+# Media section: report attachments shown as photos and videos
+IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp", "heic"}
+VIDEO_EXTENSIONS = {"mp4", "mov", "avi", "mkv", "3gp", "webm"}

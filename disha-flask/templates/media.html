@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title_suffix %} – Media{% endblock %}
+{% block topbar_title %}<span data-t>Media</span>{% endblock %}
+
+{% block content %}
+<div class="page-sub" data-t>Photos and videos attached to reports. They are the same files as on the reports (nothing is copied). Click one to open it, or open its report.</div>
+
+<form method="GET" class="filter-form">
+  <select name="type" aria-label="Type">
+    <option value="" data-t>Photos and videos</option>
+    <option value="photo" {% if args.get('type') == 'photo' %}selected{% endif %} data-t>Photos</option>
+    <option value="video" {% if args.get('type') == 'video' %}selected{% endif %} data-t>Videos</option>
+  </select>
+  <label class="muted" for="m-from" data-t>From</label>
+  <input type="date" id="m-from" name="from" value="{{ args.get('from', '') }}">
+  <label class="muted" for="m-to" data-t>To</label>
+  <input type="date" id="m-to" name="to" value="{{ args.get('to', '') }}">
+  <select name="district" aria-label="District" onchange="this.form.block.value=''">
+    <option value="" data-t>All districts</option>
+    {% for d in C.PERIODIC_DISTRICTS %}<option value="{{ d }}" {% if args.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+  </select>
+  <select name="block" aria-label="Block">
+    <option value="" data-t>All blocks</option>
+    {% for b in blocks %}<option value="{{ b }}" {% if args.get('block') == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+  </select>
+  <select name="tag" aria-label="Issue tag">
+    <option value="" data-t>All tags</option>
+    {% for t in issue_tags %}<option value="{{ t }}" {% if args.get('tag') == t %}selected{% endif %} data-t>{{ t }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm" data-t>Filter</button>
+  {% if args %}<a href="{{ url_for('media') }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
+</form>
+
+<div class="page-sub">{{ counts.photo }} <span data-t>photos</span> · {{ counts.video }} <span data-t>videos</span></div>
+
+<div class="media-grid">
+  {% for m in items %}
+  {% set f = m.file %}{% set r = m.report %}
+  <div class="media-tile">
+    <a class="media-thumb" href="{{ file_url(f) }}" target="_blank" rel="noopener" title="{{ f.name }}">
+      {% if m.kind == 'photo' %}<img src="{{ file_url(f) }}" alt="{{ f.name }}" loading="lazy">
+      {% else %}<div class="media-video">▶<span data-t>Video</span></div>{% endif %}
+    </a>
+    <div class="media-cap">
+      <div class="fname">{{ f.name }}</div>
+      <div class="media-meta">{{ m.date and (m.date|dt) }} · <span data-t>{{ r.district }}</span>{% if r.block %} · {{ r.block }}{% endif %}</div>
+      <a href="{{ url_for('report_detail', report_id=r.id) }}" class="link-sm">#{{ r.id }} · <span data-t>{{ C.ACTIVITY_SHORT.get(r.activity, r.activity) }}</span></a>
+    </div>
+  </div>
+  {% else %}
+  <div class="card empty" data-t>No photos or videos match these filters.</div>
+  {% endfor %}
+</div>
+
+{% if pages > 1 %}
+<div class="btn-group" style="justify-content:center;margin-top:14px">
+  {% if page > 1 %}<a class="btn btn-secondary btn-sm" href="{{ url_for('media', page=page-1, **args) }}" data-t>← Previous</a>{% endif %}
+  <span class="muted" style="align-self:center">{{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a class="btn btn-secondary btn-sm" href="{{ url_for('media', page=page+1, **args) }}" data-t>Next →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

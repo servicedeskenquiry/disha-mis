@@ -55,13 +55,17 @@
           <span class="nav-icon">📤</span><span data-t>Export</span>
         </a>
         {% endif %}
-        <div class="nav-section" data-t>Coming Soon</div>
-        <div class="nav-item locked" onclick="lock('Upload, view and download case documents.')">
-          <span class="nav-icon">📌</span><span data-t>Case Studies</span><span class="lock-icon">🔒</span>
-        </div>
-        <div class="nav-item locked" onclick="lock('Manage government scheme documents.')">
-          <span class="nav-icon">🏛️</span><span data-t>Govt. Schemes</span><span class="lock-icon">🔒</span>
-        </div>
+        <div class="nav-section" data-t>Knowledge & Media</div>
+        {% for k, lk in C.LIBRARY_KINDS.items() %}
+        <a class="nav-item {% if request.view_args and request.view_args.get('kind') == k %}active{% endif %}" href="{{ url_for('library', kind=k) }}">
+          <span class="nav-icon">{{ lk.icon }}</span><span data-t>{{ lk.label }}</span>
+        </a>
+        {% endfor %}
+        {% if not (mode == 'guest' and not settings.guest_see_attachments) %}
+        <a class="nav-item {% if request.endpoint == 'media' %}active{% endif %}" href="{{ url_for('media') }}">
+          <span class="nav-icon">🖼️</span><span data-t>Media</span>
+        </a>
+        {% endif %}
         {% if is_admin %}
         <div class="nav-section" data-t>Admin</div>
         <a class="nav-item {% if request.endpoint == 'users' %}active{% endif %}" href="{{ url_for('users') }}">
@@ -82,6 +86,17 @@
         <a class="nav-item {% if request.endpoint in ('issues', 'issue_view') %}active{% endif %}" href="{{ url_for('issues') }}">
           <span class="nav-icon">🏷️</span><span data-t>Issue Tracking</span>
         </a>
+        <div class="nav-section" data-t>Knowledge & Media</div>
+        {% for k, lk in C.LIBRARY_KINDS.items() %}
+        <a class="nav-item {% if request.view_args and request.view_args.get('kind') == k %}active{% endif %}" href="{{ url_for('library', kind=k) }}">
+          <span class="nav-icon">{{ lk.icon }}</span><span data-t>{{ lk.label }}</span>
+        </a>
+        {% endfor %}
+        {% if not (mode == 'guest' and not settings.guest_see_attachments) %}
+        <a class="nav-item {% if request.endpoint == 'media' %}active{% endif %}" href="{{ url_for('media') }}">
+          <span class="nav-icon">🖼️</span><span data-t>Media</span>
+        </a>
+        {% endif %}
         <div class="nav-section" data-t>Requires Login</div>
         <div class="nav-item locked" onclick="lock('Log in to submit activity reports.')">
           <span class="nav-icon">📝</span><span data-t>Submit Report</span><span class="lock-icon">🔒</span>
@@ -152,6 +167,7 @@
 
       {% block content %}{% endblock %}
     </div>
+    {% include '_credit.html' %}
   </div>
 </div>
 

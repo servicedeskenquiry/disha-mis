@@ -64,6 +64,7 @@
     </div>
     {% endif %}
   </div>
+  {% with credit_dark = true %}{% include '_credit.html' %}{% endwith %}
 </div>
 <script>
 function pickTab(el){document.querySelectorAll('.login-tab').forEach(b=>b.classList.toggle('active',b===el));}

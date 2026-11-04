@@ -416,3 +416,33 @@ table.compact td{padding:6px 10px;font-size:13px}
 /* Wide tables scroll inside their card instead of stretching the page */
 .content{min-width:0}
 .charts-row>*,.stats-row>*,.form-grid>*{min-width:0}
+/* Phase 6 */
+.pill-super{background:#fff6d6;color:#8a6200}
+.row-protected td{background:#fffbea}
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.lib-card{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--text);margin:0;transition:.15s}
+.lib-card:hover{border-color:var(--green-mid);box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.lib-top{display:flex;justify-content:space-between;align-items:center}
+.lib-icon{font-size:20px}
+.lib-date,.lib-foot,.media-meta{font-size:11px;color:var(--muted)}
+.lib-title{font-size:14px;font-weight:600;line-height:1.35}
+.lib-meta{font-size:12px;color:var(--muted)}
+.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.media-tile{background:#fff;border:1px solid var(--border);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
+.media-thumb{display:block;aspect-ratio:4/3;background:var(--gray-bg)}
+.media-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.media-video{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:30px;color:#fff;background:#1f2d27}
+.media-video span{font-size:11px}
+.media-cap{padding:7px 8px;display:flex;flex-direction:column;gap:2px}
+
+/* Site-wide credit footer (every page) */
+.site-credit{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;text-align:center;font-size:11.5px;letter-spacing:.02em;line-height:1.6;color:#6b7c72;padding:16px 20px 18px;margin-top:auto;border-top:1px solid transparent;border-image:linear-gradient(90deg,transparent,rgba(26,122,74,.35),transparent) 1}
+.site-credit .credit-part{white-space:nowrap}
+.site-credit .credit-sep{color:#b8962e;opacity:.8}
+.site-credit.on-dark{color:rgba(255,255,255,.72);width:100%;max-width:900px;margin-top:28px;padding:14px 10px 4px;border-image:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent) 1}
+.site-credit.on-dark .credit-sep{color:#f0d27a}
+@media (max-width: 700px){
+  .site-credit{flex-direction:column;gap:2px;font-size:11px;padding:14px 14px 16px}
+  .site-credit .credit-part{white-space:normal}
+  .site-credit .credit-sep{display:none}
+}

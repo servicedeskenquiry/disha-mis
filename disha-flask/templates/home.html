@@ -45,7 +45,7 @@
   </div>
 </main>
 
-<footer class="home-foot">© {{ today.year }} <span data-t>{{ C.ORG_NAME }}</span></footer>
+{% include '_credit.html' %}
 
 <script src="{{ url_for('static', filename='js/i18n_bn.js') }}"></script>
 <script src="{{ url_for('static', filename='js/i18n_hi.js') }}"></script>

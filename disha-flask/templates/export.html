@@ -8,13 +8,15 @@
 
 <div class="card">
   <div class="card-title"><span>{{ count }} <span data-t>reports match these filters</span></span></div>
+  <div class="hint" style="margin-top:0" data-t>Word, PDF and Excel: a ZIP file with a summary table, and a folder for every report holding the full report (all submitted information, review and history) and its attachments as separate files.</div>
+  <label class="setting-row" style="border:none;padding-left:0"><input type="checkbox" id="with-files" checked onchange="exportLinks()"> <span data-t>Include attachments (photos, videos, PDFs)</span></label>
   <div class="export-grid">
     {% for fmt, icon, label, desc in [
-      ('docx', '📝', 'Word (DOCX)', 'Report table and full descriptions'),
-      ('xlsx', '📗', 'Excel (XLSX)', 'All fields, participant breakdown and a summary sheet'),
-      ('pptx', '📙', 'PowerPoint (PPTX)', 'Charts by district, activity and report type, plus report tables'),
-      ('pdf',  '📕', 'PDF', 'Printable report table')] %}
-    <a class="export-card" href="{{ url_for('export_file', fmt=fmt, **filters) }}">
+      ('docx', '📝', 'Word (DOCX)', 'Full report of each report, plus a summary table'),
+      ('pdf',  '📕', 'PDF', 'Full report of each report, ready to print, plus a summary table'),
+      ('xlsx', '📗', 'Excel (XLSX)', 'Full report of each report, plus a summary sheet with all fields'),
+      ('pptx', '📙', 'PowerPoint (PPTX)', 'Charts by district, activity and report type, plus report tables')] %}
+    <a class="export-card" href="{{ url_for('export_file', fmt=fmt, **filters) }}" data-zip="{{ '1' if fmt != 'pptx' else '' }}">
       <div class="export-icon">{{ icon }}</div>
       <div class="export-label">{{ label }}</div>
       <div class="export-desc" data-t>{{ desc }}</div>
@@ -22,4 +24,17 @@
     {% endfor %}
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function exportLinks() {
+  const withFiles = document.getElementById('with-files').checked;
+  document.querySelectorAll('.export-card[data-zip="1"]').forEach(a => {
+    const u = new URL(a.href, location.href);
+    if (withFiles) u.searchParams.delete('files'); else u.searchParams.set('files', '0');
+    a.href = u.pathname + u.search;
+  });
+}
+</script>
 {% endblock %}

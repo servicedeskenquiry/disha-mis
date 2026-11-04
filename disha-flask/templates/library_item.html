@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title_suffix %} – {{ spec.singular }}{% endblock %}
+{% block topbar_title %}<span data-t>{{ spec.label }}</span>{% endblock %}
+
+{% block content %}
+<div class="list-head">
+  <div class="btn-group" style="margin:0">
+    <a href="{{ url_for('library', kind=kind) }}" class="btn btn-secondary btn-sm" data-t>← Back to list</a>
+    {% if can_change %}
+    <a href="{{ url_for('library_edit', kind=kind, item_id=item.id) }}" class="btn btn-primary btn-sm">✏️ <span data-t>Edit</span></a>
+    {% endif %}
+  </div>
+  {% if can_change %}
+  <form method="POST" action="{{ url_for('library_delete', kind=kind, item_id=item.id) }}" onsubmit="return confirm(tr('Delete this entry? This cannot be undone.'))">
+    <button type="submit" class="btn btn-reject btn-sm" data-t>🗑 Delete</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="form-head">
+    <div>
+      <div style="font-size:15px;font-weight:600">{{ spec.icon }} {{ item.title }}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px"><span data-t>{{ spec.singular }}</span>{% if item.item_date %} · {{ item.item_date|dt }}{% endif %}{% if item.district %} · <span data-t>{{ item.district }}</span>{% endif %}</div>
+    </div>
+  </div>
+  <div class="detail-meta">
+    {% if item.item_date %}<div class="meta-item"><div class="meta-label" data-t>{{ spec.date_label }}</div><div class="meta-value">{{ item.item_date|dt }}</div></div>{% endif %}
+    {% if item.district %}<div class="meta-item"><div class="meta-label" data-t>District</div><div class="meta-value" data-t>{{ item.district }}</div></div>{% endif %}
+    {% for fd in spec.fields if item.data.get(fd.key) and fd.type != 'textarea' %}
+    <div class="meta-item"><div class="meta-label" data-t>{{ fd.label }}</div><div class="meta-value">
+      {% if fd.type == 'url' %}<a href="{{ item.data[fd.key] }}" target="_blank" rel="noopener nofollow">{{ item.data[fd.key] }}</a>
+      {% elif fd.type == 'date' %}{{ item.data[fd.key]|dt }}
+      {% elif fd.type == 'select' %}<span data-t>{{ item.data[fd.key] }}</span>
+      {% else %}{{ item.data[fd.key] }}{% endif %}
+    </div></div>
+    {% endfor %}
+    <div class="meta-item"><div class="meta-label" data-t>Added by</div><div class="meta-value">{{ item.created_by_name }} · {{ item.created_at|dt }}</div></div>
+  </div>
+
+  {% if item.tag_paths %}
+  <div class="sec-div" data-t>🏷️ Issue › Subject › Sub-subject</div>
+  <div style="margin-bottom:12px">{% for p in T.leaf_paths(item.tag_paths) %}<a class="tag tag-path" href="{{ url_for('issue_view', path=p) }}">{% for part in p.split(T.SEP) %}{% if not loop.first %} › {% endif %}<span data-t>{{ part }}</span>{% endfor %}</a>{% endfor %}</div>
+  {% endif %}
+
+  {% for fd in spec.fields if item.data.get(fd.key) and fd.type == 'textarea' %}
+  <div class="sec-div" data-t>{{ fd.label }}</div>
+  <div class="prose">{{ item.data[fd.key] }}</div>
+  {% endfor %}
+
+  {% if item.attachments %}
+  <div class="sec-div" data-t>📎 Attachments</div>
+  {% if show_files %}
+  <div class="fpg" style="margin-bottom:12px">
+    {% for f in item.attachments %}
+    <a class="fp" href="{{ file_url(f) }}" target="_blank" rel="noopener">
+      {% if (f.type or '').startswith('image/') %}<img src="{{ file_url(f) }}" alt="{{ f.name }}" loading="lazy">
+      {% elif (f.type or '').startswith('video/') %}<div class="ficon">🎬</div>
+      {% else %}<div class="ficon">{{ '📄' if 'pdf' in (f.type or '') else '📝' }}</div>{% endif %}
+      <div class="fname">{{ f.name }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty" data-t>Attachments are switched off for guests.</div>
+  {% endif %}
+  {% endif %}
+</div>
+
+{% if item.history and session.get('mode') == 'admin' %}
+<div class="card">
+  <div class="card-title" data-t>🕑 History</div>
+  <ul class="history">
+    {% for h in item.history|reverse %}
+    <li><strong data-t>{{ h.action }}</strong> · {{ h.by }}{% if h.role %} (<span data-t>{{ h.role }}</span>){% endif %} · <span class="h-when">{{ h.at|dt(true) }}</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

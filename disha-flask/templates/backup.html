@@ -55,6 +55,9 @@
 <div class="card">
   <div class="card-title" data-t>Restore from a backup</div>
   <div class="flash-warn">⚠ <span data-t>Restoring replaces ALL current reports and user accounts with the ones in the backup. Anything entered after that backup was made will be removed. A safety backup of the current data is saved first.</span></div>
+  {% if not can_restore %}
+  <div class="empty" style="padding:6px 0" data-t>Only a Super Admin can restore a backup.</div>
+  {% else %}
   <form method="POST" action="{{ url_for('restore') }}" enctype="multipart/form-data" class="form-grid">
     {% if b2_enabled %}
     <div class="fg2"><label data-t>Choose a saved backup</label>
@@ -69,6 +72,7 @@
     </div>
     <div class="fg2" style="justify-content:flex-end"><button class="btn btn-primary" type="submit" data-t>Restore</button></div>
   </form>
+  {% endif %}
 </div>
 
 {% if to_migrate %}

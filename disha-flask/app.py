@@ -22,6 +22,7 @@ import b2  # noqa: E402
 import backup  # noqa: E402
 import config as C  # noqa: E402
 import exports  # noqa: E402
+import report_doc  # noqa: E402
 import store  # noqa: E402
 import tags as T  # noqa: E402
 from store import StoreError  # noqa: E402
@@ -37,17 +38,21 @@ app.config["MAX_CONTENT_LENGTH"] = (C.MAX_ATTACHMENTS * C.MAX_FILE_MB + 5) * 102
 
 
 # ─────────────────────────────────────────────
-# Auth helpers and permissions (revised module, section 10)
+# Auth helpers and permissions (revised module, section 10; Phase 6)
 #
-#                       Admin   Approver        Back Office   Guest
-#   View reports        all     own districts   own entries   as Admin allows
-#   Enter / tag data    yes     no              yes           no
-#   Approve / query     yes     yes             no            no
-#   Comment             yes     yes             yes           if allowed
-#   Download            yes     yes             own (option)  no
+#                       Super Admin / Admin   Approver        Back Office   Guest
+#   View reports        all                   own districts   own entries   as Admin allows
+#   Enter / tag data    yes                   no              yes           no
+#   Edit reports        yes                   own districts   own, until    no
+#                                                             approved
+#   Approve / query     yes                   yes             no            no
+#   Comment             yes                   yes             yes           if allowed
+#   Download            yes                   yes             own (option)  no
 #   Users, settings,
 #   guest access,
-#   backup & restore    yes     no              no            no
+#   backup              yes                   no              no            no
+# Only a Super Admin can create or change a Super Admin account, restore a
+# backup, or edit / review / unlock a report a Super Admin entered.
 # Session "mode" is "admin" for every logged-in account and "guest" for guests.
 # ─────────────────────────────────────────────
 def is_staff():
@@ -67,15 +72,20 @@ def role():
 
 
 def is_admin():
-    return role() == C.ADMIN
+    """Admin powers: an Admin or a Super Admin."""
+    return role() in C.ADMIN_ROLES
+
+
+def is_super_admin():
+    return role() == C.SUPER_ADMIN
 
 
 def can_approve():
-    return role() in (C.ADMIN, C.APPROVER)
+    return role() in C.ADMIN_ROLES + (C.APPROVER,)
 
 
 def can_enter():
-    return role() in (C.ADMIN, C.BACK_OFFICE)
+    return role() in C.ADMIN_ROLES + (C.BACK_OFFICE,)
 
 
 def can_manage_users():
@@ -83,7 +93,7 @@ def can_manage_users():
 
 
 def can_download():
-    if role() in (C.ADMIN, C.APPROVER):
+    if role() in C.ADMIN_ROLES + (C.APPROVER,):
         return True
     return role() == C.BACK_OFFICE and settings().get("backoffice_can_download", True)
 
@@ -107,6 +117,32 @@ def issue_tree():
 
 def issue_tags():
     return T.issues(issue_tree())
+
+
+def super_admin_usernames():
+    """Usernames of every Super Admin account (read once per request).
+    None when the user list cannot be read: everything a Super Admin might
+    own is then treated as protected."""
+    if "super_admins" not in g:
+        try:
+            g.super_admins = {u["username"] for u in store.list_users()
+                              if u.get("role") == C.SUPER_ADMIN}
+        except StoreError:
+            g.super_admins = None
+    return g.super_admins
+
+
+def is_protected(owner_username):
+    """True when the account or work belongs to a Super Admin and the current
+    user is not a Super Admin: nobody else may change it."""
+    if is_super_admin() or not owner_username:
+        return False
+    supers = super_admin_usernames()
+    return supers is None or owner_username in supers
+
+
+def report_protected(report):
+    return is_protected(report.get("created_by"))
 
 
 def is_own(report):
@@ -133,11 +169,16 @@ def can_view(report):
 
 
 def can_edit(report):
-    """Admin can correct any report (override). Back Office can edit its own
-    report until it is approved; after a query or rejection that is how it
-    answers and resubmits."""
+    """Admin can correct any report (override). An Approver can edit any
+    report of their districts, in any status (Phase 6). Back Office can edit
+    its own report until it is approved; after a query or rejection that is
+    how it answers and resubmits. A Super Admin's report: Super Admins only."""
+    if report_protected(report):
+        return False
     if is_admin():
         return True
+    if role() == C.APPROVER:
+        return can_view(report)
     return (role() == C.BACK_OFFICE and is_own(report)
             and report.get("status") != "Approved")
 
@@ -146,7 +187,8 @@ def can_review(report):
     """Only reports waiting for a decision. After a query or rejection the
     report goes back to Back Office, so nobody can approve it until it is
     resubmitted (Admin can still correct it and tick "resubmit")."""
-    return can_approve() and can_view(report) and report.get("status") in C.REVIEW_STATUSES
+    return (can_approve() and can_view(report) and report.get("status") in C.REVIEW_STATUSES
+            and not report_protected(report))
 
 
 def login_required(view):
@@ -248,6 +290,8 @@ def inject_globals():
         "issue_tags": issue_tags(),
         "role": role(),
         "is_admin": is_admin(),
+        "is_super_admin": is_super_admin(),
+        "report_protected": report_protected,
         "can_approve": can_approve(),
         "can_enter": can_enter(),
         "can_manage_users": can_manage_users(),
@@ -345,16 +389,19 @@ def logout():
 @login_required
 def dashboard():
     tag = request.args.get("tag", "")
-    reports = load_reports()
-    if tag:
-        reports = A.filter_reports(reports, tag=tag)
-    stats = A.dashboard(reports)
+    year = request.args.get("year", type=int)     # calendar year; empty = all years
+    month = request.args.get("month", type=int)   # 1–12; empty = all months
+    month = month if month and 1 <= month <= 12 else None
+    all_r = load_reports()
+    reports = A.filter_reports(all_r, tag=tag or None, year=year, month=month)
+    stats = A.dashboard(reports, year=year)
     if role() == C.BACK_OFFICE:
         # Back Office: own reports that need an answer first
         pending = [r for r in reports if is_own(r) and r.get("status") in C.RETURNED_STATUSES][:8]
     else:
         pending = [r for r in reports if r.get("status") in C.REVIEW_STATUSES][:8]
-    return render_template("dashboard.html", stats=stats, pending=pending, tag=tag)
+    return render_template("dashboard.html", stats=stats, pending=pending, tag=tag,
+                           year=year, month=month, years=A.available_years(all_r))
 
 
 # ─────────────────────────────────────────────
@@ -629,8 +676,13 @@ def report_edit(report_id):
     if not r:
         return redirect(url_for("reports"))
     if not can_edit(r):
-        flash("This report is approved and locked. Only the Admin can change it."
-              if r.get("status") == "Approved" else "You cannot edit this report.", "error")
+        if report_protected(r):
+            msg = "This report was entered by a Super Admin. Only a Super Admin can change it."
+        elif r.get("status") == "Approved":
+            msg = "This report is approved and locked. Only the Admin or Approver can change it."
+        else:
+            msg = "You cannot edit this report."
+        flash(msg, "error")
         return redirect(url_for("report_detail", report_id=report_id))
     reports = load_reports()
     if request.method == "GET":
@@ -656,17 +708,17 @@ def report_edit(report_id):
         history = list(r.get("history") or [])
         comments = list(r.get("comments") or [])
         status = r.get("status")
-        # Back Office answers a query/rejection by resubmitting; the Admin
-        # may also just correct the report and leave the status as it is
+        # Back Office answers a query/rejection by resubmitting; the Admin or
+        # Approver may also just correct the report and leave the status as it is
         resubmit = status in C.RETURNED_STATUSES and (
-            not is_admin() or request.form.get("resubmit") == "1")
+            role() == C.BACK_OFFICE or request.form.get("resubmit") == "1")
         if resubmit:
             fields["status"] = "Resubmitted"
             history.append(history_entry("Resubmitted", note, changed))
             comments.append(comment_entry(note or "Corrected and resubmitted.", "resubmit"))
         else:
             history.append(history_entry(
-                "Corrected by Admin" if status == "Approved" else "Edited", note, changed))
+                f"Corrected by {role()}" if status == "Approved" else "Edited", note, changed))
         fields.update(history=history, comments=comments, updated_at=store.now_iso())
         store.update_report(report_id, fields)
     except StoreError as e:
@@ -688,10 +740,13 @@ def reports():
     tracker = None
     data = A.filter_reports(all_r, **filters)
     if filters.get("rtype") == "monthly" and is_staff():
-        fy = int(filters.get("fy") or A.current_fy())
-        tracker = A.monthly_tracker(all_r, fy)
+        try:
+            year = int(filters.get("year") or date.today().year)
+        except ValueError:
+            year = date.today().year
+        tracker = A.monthly_tracker(all_r, year)
     return render_template("reports.html", reports=data, filters=filters,
-                           fys=A.available_fys(all_r), tracker=tracker)
+                           years=A.available_years(all_r), tracker=tracker)
 
 
 @app.route("/reports/dashboard")
@@ -701,20 +756,19 @@ def reports_dashboard():
     filters = A.read_filters(request.args)
     tag = filters.get("tag")
     base = A.filter_reports(all_r, tag=tag) if tag else all_r
-    today = date.today()
-    year = int(request.args.get("year") or today.year)
-    month = int(request.args.get("omonth") or 0) or None
-    fy = int(filters.get("fy") or A.current_fy())
+    # Calendar year (January–December) and month; empty = all
+    year = request.args.get("year", type=int)
+    month = request.args.get("month", type=int)
+    month = month if month and 1 <= month <= 12 else None
     district = filters.get("district", "")
+    in_month = A.filter_reports(base, month=month) if month else base
     return render_template(
         "reports_dashboard.html",
-        filters=filters, year=year, omonth=month, fy=fy, district=district,
-        years=sorted({d.year for d in (A.created_date(r) for r in all_r) if d} | {today.year},
-                     reverse=True),
-        fys=A.available_fys(all_r),
+        filters=filters, year=year, month=month, district=district,
+        years=A.available_years(all_r),
         overview=A.submission_overview(base, year, month),
-        progress=A.district_progress(base, district, fy),
-        matrix=A.district_matrix(base, fy),
+        progress=A.district_progress(in_month, district, year),
+        matrix=A.district_matrix(in_month, year),
     )
 
 
@@ -823,6 +877,8 @@ def report_review(report_id):
     if not can_review(r):
         if not can_approve():
             msg = "Only an Admin or Approver can review this report."
+        elif report_protected(r):
+            msg = "This report was entered by a Super Admin. Only a Super Admin can review it."
         elif r.get("status") == "Approved":
             msg = "This report is already approved and locked."
         else:
@@ -857,6 +913,9 @@ def report_unlock(report_id):
     r = get_visible_report(report_id)
     if not r:
         return redirect(url_for("reports"))
+    if report_protected(r):
+        flash("This report was entered by a Super Admin. Only a Super Admin can unlock it.", "error")
+        return redirect(url_for("report_detail", report_id=report_id))
     note = request.form.get("comment", "").strip()[:2000]
     try:
         store.update_report(report_id, {
@@ -879,6 +938,9 @@ def report_guest_visibility(report_id):
     r = get_visible_report(report_id)
     if not r:
         return redirect(url_for("reports"))
+    if report_protected(r):
+        flash("This report was entered by a Super Admin. Only a Super Admin can change it.", "error")
+        return redirect(url_for("report_detail", report_id=report_id))
     hidden = request.form.get("hidden") == "1"
     try:
         store.update_report(report_id, {
@@ -911,7 +973,7 @@ def approvals():
     counts = {"review": sum(1 for r in all_r if r.get("status") in C.REVIEW_STATUSES),
               "returned": sum(1 for r in all_r if r.get("status") in C.RETURNED_STATUSES)}
     return render_template("approvals.html", reports=data, filters=filters, view=view,
-                           counts=counts, fys=A.available_fys(all_r))
+                           counts=counts, years=A.available_years(all_r))
 
 
 # ─────────────────────────────────────────────
@@ -941,7 +1003,7 @@ def export_page():
     filters = A.read_filters(request.args)
     count = len(A.filter_reports(all_r, **filters))
     return render_template("export.html", filters=filters, count=count,
-                           fys=A.available_fys(all_r))
+                           years=A.available_years(all_r))
 
 
 @app.route("/export/<fmt>")
@@ -965,7 +1027,9 @@ def export_file(fmt):
         parts = []
         if filters.get("district"):
             parts.append(filters["district"])
-        if filters.get("fy"):
+        if filters.get("year"):
+            parts.append(filters["year"])
+        if filters.get("fy") and filters["fy"].isdigit():
             parts.append(A.fy_label(int(filters["fy"])))
         if filters.get("month"):
             parts.append(C.MONTHS[int(filters["month"]) - 1])
@@ -978,6 +1042,21 @@ def export_file(fmt):
         if filters.get("activity"):
             parts.append(filters["activity"])
         subtitle = " · ".join(parts) or "All districts, all periods"
+    with_files = request.args.get("files") != "0"
+    by = session.get("display_name", "")
+    if fmt in report_doc.FULL_FORMATS:
+        # Phase 6: the full report. One report: the document, or a ZIP with
+        # its attachments. Several: a ZIP with a summary and a folder per report.
+        if not data:
+            flash("No reports match these filters.", "error")
+            return redirect(request.referrer or url_for("export_page"))
+        if ids and len(data) == 1:
+            buf, name, mimetype = report_doc.single(fmt, data[0], by, with_files)
+            return send_file(buf, mimetype=mimetype, as_attachment=True, download_name=name)
+        summary = exports.EXPORTERS[fmt](data, f"{C.SYSTEM_NAME} – {title}", subtitle)
+        buf = report_doc.bulk(fmt, data, title, summary, by, with_files)
+        name = f"DISHA_{title.replace(' ', '_').replace('#', '')}_{date.today():%Y%m%d}.zip"
+        return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=name)
     buf = exports.EXPORTERS[fmt](data, f"{C.SYSTEM_NAME} – {title}", subtitle)
     name = f"DISHA_{title.replace(' ', '_').replace('#', '')}_{date.today():%Y%m%d}.{fmt}"
     return send_file(buf, mimetype=exports.MIMETYPES[fmt], as_attachment=True,
@@ -1008,15 +1087,17 @@ def users():
             flash("Password must be at least 8 characters.", "error")
         elif new_role not in C.ROLES:
             flash("Please choose a role.", "error")
+        elif new_role == C.SUPER_ADMIN and not can_grant_super_admin():
+            flash("Only a Super Admin can create another Super Admin.", "error")
         else:
             try:
                 existing = store.list_users()
                 if any(u["username"] == username for u in existing):
                     flash(f"User '{username}' already exists.", "error")
-                elif not existing and new_role != C.ADMIN:
+                elif not existing and new_role not in C.ADMIN_ROLES:
                     # The first account ends the demo logins, so it must be an Admin
-                    flash("The first account must be an Admin. Create your own Admin "
-                          "account first, then the other users.", "error")
+                    flash("The first account must be a Super Admin or Admin. Create your "
+                          "own account first, then the other users.", "error")
                 else:
                     districts = districts_from_form(f)
                     store.save_user({
@@ -1039,7 +1120,24 @@ def users():
     except StoreError as e:
         flash(str(e), "error")
         user_list = []
-    return render_template("users.html", users=user_list, demo_active=not user_list)
+    supers = [u for u in user_list if u["role"] == C.SUPER_ADMIN]
+    return render_template("users.html", users=user_list, demo_active=not user_list,
+                           no_super_admin=not supers, can_grant_super=can_grant_super_admin(user_list),
+                           protected_user=lambda u: is_protected(u["username"]))
+
+
+def can_grant_super_admin(users_now=None):
+    """A Super Admin can make more Super Admins. While none exists yet (just
+    after Phase 6 is installed) an Admin may appoint the first one."""
+    if is_super_admin():
+        return True
+    if not is_admin():
+        return False
+    try:
+        users_now = store.list_users() if users_now is None else users_now
+    except StoreError:
+        return False
+    return bool(users_now) and not any(u["role"] == C.SUPER_ADMIN for u in users_now)
 
 
 @app.route("/users/<username>", methods=["POST"])
@@ -1057,8 +1155,15 @@ def user_update(username):
     if not user:
         flash("User not found.", "error")
         return redirect(url_for("users"))
+    # Nobody but a Super Admin can touch a Super Admin's account
+    if user["role"] == C.SUPER_ADMIN and not is_super_admin():
+        flash("This is a Super Admin account. Only a Super Admin can change it.", "error")
+        return redirect(url_for("users"))
     changes = {"username": username}
-    if f.get("role") in C.ROLES:
+    if f.get("role") in C.ROLES and f["role"] != user["role"]:
+        if f["role"] == C.SUPER_ADMIN and not can_grant_super_admin(users_now):
+            flash("Only a Super Admin can make someone a Super Admin.", "error")
+            return redirect(url_for("users"))
         changes["role"] = f["role"]
     if f.get("set_districts") == "1":
         changes["districts"] = districts_from_form(f)
@@ -1071,17 +1176,27 @@ def user_update(username):
             return redirect(url_for("users"))
         changes["password_hash"] = generate_password_hash(f["password"])
 
-    # Never leave the system without an active Admin
-    stays_admin = (changes.get("role", user["role"]) == C.ADMIN
-                   and changes.get("active", user.get("active", True)))
-    other_admins = [u for u in users_now if u["username"] != username
-                    and u["role"] == C.ADMIN and u.get("active", True)]
-    if user["role"] == C.ADMIN and not stays_admin and not other_admins:
+    if username == session.get("username") and changes.get("active") is False:
+        flash("You cannot disable your own account.", "error")
+        return redirect(url_for("users"))
+    # Never leave the system without an active Admin (or Super Admin) …
+    new_role = changes.get("role", user["role"])
+    stays_active = changes.get("active", user.get("active", True))
+    others = [u for u in users_now if u["username"] != username and u.get("active", True)]
+    if (user["role"] in C.ADMIN_ROLES and not (new_role in C.ADMIN_ROLES and stays_active)
+            and not any(u["role"] in C.ADMIN_ROLES for u in others)):
         flash("This is the only active Admin. Create another Admin first.", "error")
+        return redirect(url_for("users"))
+    # … nor, once there is one, without an active Super Admin
+    if (user["role"] == C.SUPER_ADMIN and not (new_role == C.SUPER_ADMIN and stays_active)
+            and not any(u["role"] == C.SUPER_ADMIN for u in others)):
+        flash("This is the only active Super Admin. Make another Super Admin first.", "error")
         return redirect(url_for("users"))
     try:
         store.save_user(changes, is_new=False)
         flash(f"User '{username}' updated.")
+        if username == session.get("username") and "role" in changes:
+            session["role"] = changes["role"]   # takes effect at once
     except (StoreError, KeyError) as e:
         flash(str(e), "error")
     return redirect(url_for("users"))
@@ -1130,16 +1245,323 @@ def settings_page():
 
 
 # ─────────────────────────────────────────────
+# Case Studies, Govt. Schemes, News & Media (Phase 6)
+# Every logged-in user can add an entry; it is published at once (status
+# "Published", ready for an approval step later). The person who added an
+# entry and the Admins can edit or delete it; a Super Admin's entry only a
+# Super Admin. Guests can read them.
+# ─────────────────────────────────────────────
+def library_kind(kind):
+    if kind not in C.LIBRARY_KINDS:
+        abort(404)
+    return C.LIBRARY_KINDS[kind]
+
+
+def can_change_item(item):
+    if not is_staff() or is_protected(item.get("created_by")):
+        return False
+    return is_admin() or item.get("created_by") == session.get("username")
+
+
+def library_files_visible():
+    return not is_guest() or settings().get("guest_see_attachments", True)
+
+
+def parse_library_form(kind, f, files, existing=None):
+    """Returns (fields, uploads, errors)."""
+    spec = C.LIBRARY_KINDS[kind]
+    errors = []
+    title = " ".join(f.get("title", "").split())[:300]
+    if not title:
+        errors.append(f"Please enter the {spec['title_label'].lower()}.")
+    item_date = f.get("item_date", "").strip()
+    if item_date:
+        try:
+            date.fromisoformat(item_date)
+        except ValueError:
+            errors.append("Please enter a valid date.")
+            item_date = ""
+    if spec["date_required"] and not item_date:
+        errors.append(f"Please enter the {spec['date_label'].lower()}.")
+    district = f.get("district", "")
+    if district and district not in C.PERIODIC_DISTRICTS:
+        district = ""
+    data = {}
+    for fd in spec["fields"]:
+        v = f.get(f"d_{fd['key']}", "").strip()[:5000]
+        if fd["type"] == "select" and v not in fd["options"]:
+            v = ""
+        if fd["type"] == "url" and v and not v.lower().startswith(("http://", "https://")):
+            v = "https://" + v
+        if v:
+            data[fd["key"]] = v
+        elif fd.get("required"):
+            errors.append(f"Please fill in: {fd['label']}.")
+    tag_paths = T.clean_paths(f.getlist("tagpath"), issue_tree(),
+                              keep=(existing or {}).get("tag_paths") or [])
+    if kind == "news" and not tag_paths:
+        errors.append("Please select the tag / subject of the issue.")
+    uploads = [("file", fs) for fs in files.getlist("files") if fs and fs.filename]
+    kept = []
+    if existing:
+        keep = set(f.getlist("keep_file"))
+        kept = [a for i, a in enumerate(existing.get("attachments") or []) if f"a{i}" in keep]
+    if len(kept) + len(uploads) > C.MAX_ATTACHMENTS:
+        errors.append(f"An entry can have at most {C.MAX_ATTACHMENTS} attachments.")
+    for _, fs in uploads:
+        ext = fs.filename.rsplit(".", 1)[-1].lower() if "." in fs.filename else ""
+        if ext not in C.LIBRARY_EXTENSIONS:
+            errors.append(f"File type not allowed: {fs.filename}")
+    fields = {"kind": kind, "title": title, "item_date": item_date or None,
+              "district": district, "tag_paths": tag_paths, "data": data, "attachments": kept}
+    return fields, uploads, errors
+
+
+def library_filters(items, args):
+    year = args.get("year", "")
+    district = args.get("district", "")
+    tag = args.get("tag", "")
+    q = (args.get("q") or "").strip().lower()
+    out = []
+    for it in items:
+        if year and not it["item_date"].startswith(year):
+            continue
+        if district and it["district"] != district:
+            continue
+        if tag and tag not in [T.issue_of(p) for p in it["tag_paths"]]:
+            continue
+        if q:
+            hay = " ".join([it["title"], it["district"], it["created_by_name"]]
+                           + [str(v) for v in it["data"].values()] + it["tag_paths"]).lower()
+            if q not in hay:
+                continue
+        out.append(it)
+    return out
+
+
+@app.route("/library/<kind>")
+@login_required
+def library(kind):
+    spec = library_kind(kind)
+    try:
+        items = store.list_library(kind)
+    except StoreError as e:
+        flash(str(e), "error")
+        items = []
+    years = sorted({it["item_date"][:4] for it in items if it["item_date"]}, reverse=True)
+    shown = library_filters(items, request.args)
+    return render_template("library.html", kind=kind, spec=spec, items=shown, total=len(items),
+                           years=years, f=request.args)
+
+
+@app.route("/library/<kind>/new", methods=["GET", "POST"])
+@staff_required
+def library_new(kind):
+    spec = library_kind(kind)
+    if request.method == "GET":
+        return render_template("library_form.html", kind=kind, spec=spec, item=None)
+    fields, uploads, errors = parse_library_form(kind, request.form, request.files)
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return render_template("library_form.html", kind=kind, spec=spec, item=None,
+                               draft={**fields, "attachments": []})
+    try:
+        fields["attachments"] = save_uploads(uploads)
+        fields.update(status="Published", created_by=session.get("username"),
+                      created_by_name=session.get("display_name"),
+                      history=[history_entry("Added")])
+        new_id = store.save_library_item(fields)
+    except StoreError as e:
+        flash(str(e), "error")
+        return render_template("library_form.html", kind=kind, spec=spec, item=None,
+                               draft={**fields, "attachments": []})
+    flash(f"{spec['singular']} added.")
+    return redirect(url_for("library_item", kind=kind, item_id=new_id))
+
+
+def get_item_or_404(kind, item_id):
+    try:
+        it = store.get_library_item(item_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return None
+    if not it or it.get("kind") != kind:
+        abort(404)
+    return it
+
+
+@app.route("/library/<kind>/<int:item_id>")
+@login_required
+def library_item(kind, item_id):
+    spec = library_kind(kind)
+    it = get_item_or_404(kind, item_id)
+    if not it:
+        return redirect(url_for("library", kind=kind))
+    return render_template("library_item.html", kind=kind, spec=spec, item=it,
+                           can_change=can_change_item(it), show_files=library_files_visible())
+
+
+@app.route("/library/<kind>/<int:item_id>/edit", methods=["GET", "POST"])
+@staff_required
+def library_edit(kind, item_id):
+    spec = library_kind(kind)
+    it = get_item_or_404(kind, item_id)
+    if not it:
+        return redirect(url_for("library", kind=kind))
+    if not can_change_item(it):
+        flash("Only the person who added this entry, or an Admin, can change it."
+              if not is_protected(it.get("created_by"))
+              else "This entry was added by a Super Admin. Only a Super Admin can change it.",
+              "error")
+        return redirect(url_for("library_item", kind=kind, item_id=item_id))
+    if request.method == "GET":
+        return render_template("library_form.html", kind=kind, spec=spec, item=it)
+    fields, uploads, errors = parse_library_form(kind, request.form, request.files, existing=it)
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return redirect(url_for("library_edit", kind=kind, item_id=item_id))
+    try:
+        fields["attachments"] = fields["attachments"] + save_uploads(uploads)
+        changed = [k for k in ("title", "item_date", "district", "tag_paths", "data", "attachments")
+                   if (fields.get(k) or None) != (it.get(k) or None)]
+        fields["history"] = list(it.get("history") or []) + [history_entry("Edited", "", changed)]
+        store.save_library_item(fields, item_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("library_edit", kind=kind, item_id=item_id))
+    flash("Changes saved.")
+    return redirect(url_for("library_item", kind=kind, item_id=item_id))
+
+
+@app.route("/library/<kind>/<int:item_id>/delete", methods=["POST"])
+@staff_required
+def library_delete(kind, item_id):
+    spec = library_kind(kind)
+    it = get_item_or_404(kind, item_id)
+    if not it:
+        return redirect(url_for("library", kind=kind))
+    if not can_change_item(it):
+        flash("You cannot delete this entry.", "error")
+        return redirect(url_for("library_item", kind=kind, item_id=item_id))
+    try:
+        store.delete_library_item(item_id)
+        flash(f"{spec['singular']} deleted.")
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("library_item", kind=kind, item_id=item_id))
+    return redirect(url_for("library", kind=kind))
+
+
+# ─────────────────────────────────────────────
+# Media: photos and videos attached to reports (Phase 6). Nothing is
+# copied: the same stored files are shown here, for the reports the user
+# can see.
+# ─────────────────────────────────────────────
+MEDIA_PER_PAGE = 48
+
+
+def media_kind(f):
+    ext = (f.get("name") or "").rsplit(".", 1)[-1].lower()
+    t = (f.get("type") or "").lower()
+    if t.startswith("image/") or ext in C.IMAGE_EXTENSIONS:
+        return "photo"
+    if t.startswith("video/") or ext in C.VIDEO_EXTENSIONS:
+        return "video"
+    return None
+
+
+@app.route("/media")
+@login_required
+def media():
+    if not library_files_visible():
+        flash("Attachments are switched off for guests.", "error")
+        return redirect(url_for("dashboard"))
+    a = request.args
+    want = a.get("type", "")
+    district, block, tag = a.get("district", ""), a.get("block", ""), a.get("tag", "")
+    d_from, d_to = a.get("from", ""), a.get("to", "")
+    reports = load_reports()
+    items, blocks, seen = [], set(), set()
+    for r in reports:
+        if r.get("block") and (not district or r.get("district") == district):
+            blocks.add(r["block"])
+        day = A.sort_date(r)
+        day_s = day.isoformat() if day and day != date.min else ""
+        for f in r.get("attachments") or []:
+            kind = media_kind(f)
+            if not kind or (want and kind != want) or f.get("path") in seen:
+                continue
+            if district and r.get("district") != district:
+                continue
+            if block and (r.get("block") or "").lower() != block.lower():
+                continue
+            if tag and tag not in (r.get("tags") or []):
+                continue
+            if (d_from and (not day_s or day_s < d_from)) or (d_to and (not day_s or day_s > d_to)):
+                continue
+            seen.add(f.get("path"))
+            items.append({"file": f, "kind": kind, "report": r, "date": day_s})
+    items.sort(key=lambda i: (i["date"], i["report"]["id"]), reverse=True)
+    page = max(1, request.args.get("page", 1, type=int))
+    pages = max(1, (len(items) + MEDIA_PER_PAGE - 1) // MEDIA_PER_PAGE)
+    page = min(page, pages)
+    shown = items[(page - 1) * MEDIA_PER_PAGE: page * MEDIA_PER_PAGE]
+    args = {k: v for k, v in a.items() if k != "page" and v}
+    return render_template("media.html", items=shown, total=len(items), page=page, pages=pages,
+                           args=args, blocks=sorted(blocks, key=str.lower),
+                           counts={"photo": sum(i["kind"] == "photo" for i in items),
+                                   "video": sum(i["kind"] == "video" for i in items)})
+
+
+# ─────────────────────────────────────────────
 # Files, health and API
 # ─────────────────────────────────────────────
+# The Media page shows many photos at once and each one is checked here, so
+# the list of reports is kept for a few seconds instead of read every time.
+_FILE_CHECK_CACHE = {"at": 0.0, "reports": None, "library": None}
+FILE_CHECK_SECONDS = 30
+
+
+def _cached(key, loader, fresh=False):
+    c = _FILE_CHECK_CACHE
+    if fresh or c[key] is None or time.time() - c.get(key + "_at", 0) > FILE_CHECK_SECONDS:
+        c[key] = loader()
+        c[key + "_at"] = time.time()
+    return c[key]
+
+
+def _found(key, loader, match):
+    """Look in the kept list; if not there, read again (a file added a
+    moment ago must open at once)."""
+    try:
+        if match(_cached(key, loader)):
+            return True
+        return match(_cached(key, loader, fresh=True))
+    except StoreError:
+        return False
+
+
+def file_in_visible_report(path):
+    return _found("reports", store.all_reports, lambda reports: any(
+        f.get("path") == path and can_view(r) for r in reports
+        for f in (r.get("attachments") or []) + (r.get("archive_refs") or [])))
+
+
+def file_in_library(path):
+    return _found("library", store.list_library, lambda items: any(
+        f.get("path") == path for it in items for f in it.get("attachments") or []))
+
+
 @app.route("/files/<path:path>")
 @login_required
 def uploaded_file(path):
     if is_guest() and not settings().get("guest_see_attachments", True):
         abort(403)
-    # Only files that belong to a report this user can see
-    if not any(f.get("path") == path for r in load_reports()
-               for f in (r.get("attachments") or []) + (r.get("archive_refs") or [])):
+    # Only files that belong to a report this user can see, or to a Case
+    # Study / Govt. Scheme / News & Media entry
+    if not (file_in_visible_report(path) or file_in_library(path)):
         abort(404)
     if b2.ENABLED:
         # Private bucket: a signed link that stops working after 10 minutes
@@ -1182,6 +1604,7 @@ def backup_page():
         except StoreError as e:
             flash(str(e), "error")
     return render_template("backup.html", backups=backups, b2_enabled=b2.ENABLED,
+                           can_restore=is_super_admin() or can_grant_super_admin(),
                            to_migrate=to_migrate, keep_days=backup.KEEP_DAYS,
                            cron_ready=bool(os.environ.get("CRON_SECRET")))
 
@@ -1226,6 +1649,10 @@ def backup_file(name):
 @admin_only
 def restore():
     f = request.form
+    if not is_super_admin() and not can_grant_super_admin():
+        # A restore replaces every account, so it could undo a Super Admin
+        flash("Only a Super Admin can restore a backup.", "error")
+        return redirect(url_for("backup_page"))
     if f.get("confirm", "").strip().upper() != "RESTORE":
         flash("Type RESTORE in the box to confirm. Nothing was changed.", "error")
         return redirect(url_for("backup_page"))

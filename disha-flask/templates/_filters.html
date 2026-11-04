@@ -1,4 +1,4 @@
-{# Shared filter bar. Expects: filters, fys; optional: hide (list of filter names to hide), action #}
+{# Shared filter bar. Expects: filters, years (calendar years); optional: hide (list of filter names to hide), action #}
 {% set hide = hide or [] %}
 <form method="GET" class="filter-form" action="{{ action or '' }}">
   {% if filters.get('rtype') and 'rtype' in hide %}<input type="hidden" name="rtype" value="{{ filters.rtype }}">{% endif %}
@@ -20,13 +20,14 @@
     <option value="" data-t>All activity types</option>
     {% for a in C.ACTIVITY_NAMES %}<option value="{{ a }}" {% if filters.get('activity') == a %}selected{% endif %} data-t>{{ a }}</option>{% endfor %}
   </select>
-  <select name="fy" aria-label="Financial year">
+  {% if filters.get('fy') %}<input type="hidden" name="fy" value="{{ filters.fy }}">{% endif %}
+  <select name="year" aria-label="Year">
     <option value="" data-t>All years</option>
-    {% for y in fys %}<option value="{{ y }}" {% if filters.get('fy')|string == y|string %}selected{% endif %}>{{ fy_label(y) }}</option>{% endfor %}
+    {% for y in years %}<option value="{{ y }}" {% if filters.get('year')|string == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
   </select>
   <select name="month" aria-label="Month">
     <option value="" data-t>All months</option>
-    {% for m in C.FY_MONTHS %}<option value="{{ m }}" {% if filters.get('month')|string == m|string %}selected{% endif %} data-t>{{ C.MONTHS[m-1] }}</option>{% endfor %}
+    {% for m in range(1, 13) %}<option value="{{ m }}" {% if filters.get('month')|string == m|string %}selected{% endif %} data-t>{{ C.MONTHS[m-1] }}</option>{% endfor %}
   </select>
   {% if 'status' not in hide %}
   <select name="status" aria-label="Status">

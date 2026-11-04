@@ -28,3 +28,7 @@ services:
       # Shared with the nightly backup GitHub Action
       - key: CRON_SECRET
         sync: false
+      # "Start fresh" (remove all data) button. Leave false for real use.
+      # Set to true in Render only while preparing a demo, then back to false.
+      - key: ALLOW_DATA_RESET
+        value: "false"

@@ -183,3 +183,14 @@ Status: ✅ done · 🟡 done with a placeholder or assumption, needs client inp
 - The 5 activity types and their formats
 - The issue-tag list
 - Review of the Bengali wording (`static/js/i18n_bn.js`)
+
+## 2026-11-04: Start fresh (demo data reset) + bolder footer
+- Backup & Restore page: new Super Admin-only card "Start fresh (remove all test data)".
+  Removes all reports (with issues, comments, history), all Case Studies / Govt. Schemes /
+  News & Media entries and every account except Super Admins (plus any accounts ticked to keep).
+  Settings, guest options and the issue tag list stay. Report numbers restart at 1.
+  Saves a "before-reset" backup to B2 first; typed confirmation "DELETE ALL".
+  Locked unless the Render environment variable ALLOW_DATA_RESET=true (default off; server refuses too).
+  Optional tick box also deletes every uploaded file under attachments/ in B2.
+  Uses the existing disha_restore function, so no new SQL is needed.
+- Footer credit line is now bold, larger and deep green (white with shadow on the login page).

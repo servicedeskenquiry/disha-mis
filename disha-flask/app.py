@@ -1598,6 +1598,13 @@ def backup_page():
         backups = backup.list_backups()
     except StoreError as e:
         flash(str(e), "error")
+    reset_users = []
+    if is_super_admin() and data_reset_allowed():
+        try:
+            reset_users = [u for u in store.list_users() if u["role"] != C.SUPER_ADMIN
+                           and u["username"] != session.get("username")]
+        except StoreError as e:
+            flash(str(e), "error")
     if b2.ENABLED and store.BACKEND == "supabase":
         try:
             to_migrate = store.files_to_migrate(store.all_reports())
@@ -1605,6 +1612,8 @@ def backup_page():
             flash(str(e), "error")
     return render_template("backup.html", backups=backups, b2_enabled=b2.ENABLED,
                            can_restore=is_super_admin() or can_grant_super_admin(),
+                           can_reset=is_super_admin(), reset_allowed=data_reset_allowed(),
+                           reset_users=reset_users,
                            to_migrate=to_migrate, keep_days=backup.KEEP_DAYS,
                            cron_ready=bool(os.environ.get("CRON_SECRET")))
 
@@ -1678,6 +1687,46 @@ def restore():
         session.clear()
         flash("Your account is not in the restored data. Log in with an account from the backup.")
         return redirect(url_for("login"))
+    return redirect(url_for("backup_page"))
+
+
+def data_reset_allowed():
+    """The "Start fresh" button works only while ALLOW_DATA_RESET=true is set
+    in Render, so real data cannot be wiped by a mistaken click."""
+    return os.environ.get("ALLOW_DATA_RESET", "").strip().lower() in ("true", "1", "yes", "on")
+
+
+@app.route("/admin/reset", methods=["POST"])
+@admin_only
+def reset_data():
+    """Start fresh: remove all test reports, entries and accounts (Super Admin)."""
+    f = request.form
+    if not is_super_admin():
+        flash("Only a Super Admin can remove all data.", "error")
+        return redirect(url_for("backup_page"))
+    if not data_reset_allowed():
+        flash("Start fresh is locked to protect real data. Nothing was changed.", "error")
+        return redirect(url_for("backup_page"))
+    if f.get("confirm", "").strip().upper() != "DELETE ALL":
+        flash("Type DELETE ALL in the box to confirm. Nothing was changed.", "error")
+        return redirect(url_for("backup_page"))
+    try:
+        users_now = store.list_users()
+        keep = {u["username"] for u in users_now if u["role"] == C.SUPER_ADMIN}
+        keep |= set(f.getlist("keep_user"))
+        keep.add(session.get("username"))
+        removed, safety, files = backup.reset_data(keep, delete_files=f.get("delete_files") == "1")
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("backup_page"))
+    msg = (f"Fresh start done: removed {removed['reports']} reports, "
+           f"{removed['library_items']} Case Study / Scheme / News entries and "
+           f"{removed['app_users']} user accounts.")
+    if files:
+        msg += f" {files} uploaded files were deleted."
+    if safety:
+        msg += f" The old data was saved as {safety} (use Restore to bring it back)."
+    flash(msg)
     return redirect(url_for("backup_page"))
 
 

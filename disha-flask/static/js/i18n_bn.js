@@ -668,5 +668,17 @@ const BN = {
 "videos": "টি ভিডিও",
 "No photos or videos match these filters.": "এই ফিল্টারে কোনো ছবি বা ভিডিও নেই।",
 "← Previous": "← আগের",
-"Next →": "পরের →"
+"Next →": "পরের →",
+"Start fresh (remove all test data)": "নতুন করে শুরু (সব পরীক্ষামূলক তথ্য মুছুন)",
+"Use this before a demo or before handing the system to the client. It removes every report, issue, comment, Case Study, Govt. Scheme and News & Media entry, and every user account except the Super Admins. Settings, guest options and the issue tag list are kept. Report numbers start again from 1.": "ডেমোর আগে বা ক্লায়েন্টকে সিস্টেম দেওয়ার আগে এটি ব্যবহার করুন। এটি সব রিপোর্ট, ইস্যু, মন্তব্য, কেস স্টাডি, সরকারি প্রকল্প ও সংবাদ এবং সুপার অ্যাডমিন ছাড়া সব ইউজার অ্যাকাউন্ট মুছে দেয়। সেটিংস, অতিথি বিকল্প ও ইস্যু ট্যাগ তালিকা থাকবে। রিপোর্ট নম্বর আবার ১ থেকে শুরু হবে।",
+"This removes the data for everyone.": "এটি সবার জন্য তথ্য মুছে দেয়।",
+"A backup of the current data is saved first, so you can bring it back with Restore above.": "আগে বর্তমান তথ্যের একটি ব্যাকআপ রাখা হয়, তাই উপরের Restore দিয়ে তা ফিরিয়ে আনা যায়।",
+"Backblaze B2 is not set up, so no automatic backup is made. Download a backup first.": "Backblaze B2 সেট আপ করা নেই, তাই স্বয়ংক্রিয় ব্যাকআপ হবে না। আগে একটি ব্যাকআপ ডাউনলোড করুন।",
+"Also keep these accounts (tick to keep)": "এই অ্যাকাউন্টগুলিও রাখুন (রাখতে টিক দিন)",
+"Also delete all uploaded photos, videos and documents from storage": "আপলোড করা সব ছবি, ভিডিও ও নথিও স্টোরেজ থেকে মুছুন",
+"Leave this unticked if you may want the old data back: Restore can bring back reports but not deleted files.": "পুরনো তথ্য ফেরত চাইতে পারলে এটি টিক দেবেন না: Restore রিপোর্ট ফেরাতে পারে, কিন্তু মোছা ফাইল নয়।",
+"Type DELETE ALL to confirm": "নিশ্চিত করতে DELETE ALL লিখুন",
+"Remove all data": "সব তথ্য মুছুন",
+"Locked. Real data is protected and this button cannot be used.": "লক করা আছে। আসল তথ্য সুরক্ষিত, এই বোতাম ব্যবহার করা যাবে না।",
+"To use it before a demo, set ALLOW_DATA_RESET to true in Render (see the guide). Set it back to false before real work starts.": "ডেমোর আগে ব্যবহার করতে Render-এ ALLOW_DATA_RESET true করুন (গাইড দেখুন)। আসল কাজ শুরুর আগে আবার false করুন।"
 };

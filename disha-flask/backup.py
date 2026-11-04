@@ -99,3 +99,40 @@ def restore(payload):
         safety, _ = save_to_b2(label="before-restore")
     counts = store.restore_tables(payload)
     return counts, safety
+
+
+def reset_data(keep_usernames, delete_files=False):
+    """Remove all test data to hand over a fresh system.
+
+    Deletes every report (and so every issue, comment and history entry)
+    and every Case Study / Govt. Scheme / News & Media entry, and every
+    user account except keep_usernames. Settings (guest options, issue
+    tag list) are kept. A safety backup is saved to B2 first, so the data
+    can be brought back with Restore (attached files only if delete_files
+    is False).
+
+    Returns (counts removed, safety backup name or None, files deleted).
+    """
+    keep = set(keep_usernames)
+    payload = store.dump_tables()
+    tables = payload["tables"]
+    kept_users = [u for u in tables.get("app_users", []) if u.get("username") in keep]
+    if not kept_users and tables.get("app_users"):
+        raise StoreError("At least one account must be kept, or nobody could log in.")
+    removed = {"reports": len(tables.get("reports", [])),
+               "library_items": len(tables.get("library_items", [])),
+               "app_users": len(tables.get("app_users", [])) - len(kept_users)}
+    safety = None
+    if b2.ENABLED:
+        safety, _ = save_to_b2(label="before-reset")
+    fresh = {"app": "disha-mis", "version": 1, "created_at": store.now_iso(),
+             "backend": store.BACKEND,
+             "tables": {"reports": [], "app_users": kept_users,
+                        "app_settings": tables.get("app_settings", [])}}
+    if "library_items" in tables:
+        fresh["tables"]["library_items"] = []
+    store.restore_tables(fresh)
+    files = store.delete_all_files() if delete_files else 0
+    log.info("Data reset: removed %s, kept users %s, %s files deleted",
+             removed, sorted(keep), files)
+    return removed, safety, files

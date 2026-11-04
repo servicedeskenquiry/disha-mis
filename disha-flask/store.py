@@ -279,6 +279,23 @@ def read_file(f):
         return fh.read()
 
 
+def delete_all_files():
+    """Delete every uploaded attachment (B2 and local disk). Used by the
+    "Start fresh" reset; backups under backups/ are not touched."""
+    n = 0
+    if b2.ENABLED:
+        try:
+            n += b2.delete_prefix(b2.ATTACHMENT_PREFIX)
+        except b2.B2Error as e:
+            raise StoreError(str(e))
+    if os.path.isdir(LOCAL_UPLOAD_DIR):
+        import shutil
+        for root, _, files in os.walk(LOCAL_UPLOAD_DIR):
+            n += len(files)
+        shutil.rmtree(LOCAL_UPLOAD_DIR, ignore_errors=True)
+    return n
+
+
 def files_to_migrate(reports):
     """Attachments still held in Supabase Storage (not yet copied to B2)."""
     n = 0

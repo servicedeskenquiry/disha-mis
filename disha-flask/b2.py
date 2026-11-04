@@ -76,6 +76,25 @@ def delete(key):
         raise B2Error(f"Could not delete from Backblaze B2: {e}")
 
 
+def delete_prefix(prefix):
+    """Delete every file under prefix (1000 at a time). Returns the count."""
+    if not prefix:
+        raise B2Error("Refusing to delete the whole bucket.")
+    n = 0
+    try:
+        keys = [o["key"] for o in list_objects(prefix)]
+        for i in range(0, len(keys), 1000):
+            batch = [{"Key": k} for k in keys[i:i + 1000]]
+            client().delete_objects(Bucket=BUCKET, Delete={"Objects": batch, "Quiet": True})
+            n += len(batch)
+    except B2Error:
+        raise
+    except Exception as e:
+        log.exception("B2 bulk delete failed")
+        raise B2Error(f"Could not delete files from Backblaze B2: {e}")
+    return n
+
+
 def list_objects(prefix):
     """[{key, size, modified}] under prefix, newest first."""
     try:

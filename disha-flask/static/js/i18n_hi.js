@@ -668,5 +668,17 @@ const HI = {
 "videos": "वीडियो",
 "No photos or videos match these filters.": "इन फ़िल्टरों से कोई फ़ोटो या वीडियो नहीं मिला।",
 "← Previous": "← पिछला",
-"Next →": "अगला →"
+"Next →": "अगला →",
+"Start fresh (remove all test data)": "नई शुरुआत (सारा परीक्षण डेटा हटाएँ)",
+"Use this before a demo or before handing the system to the client. It removes every report, issue, comment, Case Study, Govt. Scheme and News & Media entry, and every user account except the Super Admins. Settings, guest options and the issue tag list are kept. Report numbers start again from 1.": "डेमो से पहले या क्लाइंट को सिस्टम सौंपने से पहले इसका उपयोग करें। यह सभी रिपोर्ट, मुद्दे, टिप्पणियाँ, केस स्टडी, सरकारी योजनाएँ और समाचार तथा सुपर एडमिन को छोड़कर सभी यूज़र खाते हटा देता है। सेटिंग्स, अतिथि विकल्प और मुद्दा टैग सूची बनी रहती हैं। रिपोर्ट नंबर फिर से 1 से शुरू होंगे।",
+"This removes the data for everyone.": "यह सभी के लिए डेटा हटा देता है।",
+"A backup of the current data is saved first, so you can bring it back with Restore above.": "पहले मौजूदा डेटा का बैकअप सहेजा जाता है, ताकि ऊपर Restore से उसे वापस लाया जा सके।",
+"Backblaze B2 is not set up, so no automatic backup is made. Download a backup first.": "Backblaze B2 सेट नहीं है, इसलिए स्वचालित बैकअप नहीं बनेगा। पहले एक बैकअप डाउनलोड करें।",
+"Also keep these accounts (tick to keep)": "ये खाते भी रखें (रखने के लिए टिक करें)",
+"Also delete all uploaded photos, videos and documents from storage": "अपलोड की गई सभी फ़ोटो, वीडियो और दस्तावेज़ भी स्टोरेज से हटाएँ",
+"Leave this unticked if you may want the old data back: Restore can bring back reports but not deleted files.": "अगर पुराना डेटा वापस चाहिए हो सकता है तो इसे टिक न करें: Restore रिपोर्ट वापस ला सकता है, हटाई गई फ़ाइलें नहीं।",
+"Type DELETE ALL to confirm": "पुष्टि के लिए DELETE ALL लिखें",
+"Remove all data": "सारा डेटा हटाएँ",
+"Locked. Real data is protected and this button cannot be used.": "लॉक है। असली डेटा सुरक्षित है, यह बटन उपयोग नहीं किया जा सकता।",
+"To use it before a demo, set ALLOW_DATA_RESET to true in Render (see the guide). Set it back to false before real work starts.": "डेमो से पहले उपयोग के लिए Render में ALLOW_DATA_RESET को true करें (गाइड देखें)। असली काम शुरू होने से पहले इसे फिर false करें।"
 };

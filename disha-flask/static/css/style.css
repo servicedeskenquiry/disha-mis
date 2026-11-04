@@ -436,13 +436,22 @@ table.compact td{padding:6px 10px;font-size:13px}
 .media-cap{padding:7px 8px;display:flex;flex-direction:column;gap:2px}
 
 /* Site-wide credit footer (every page) */
-.site-credit{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;text-align:center;font-size:11.5px;letter-spacing:.02em;line-height:1.6;color:#6b7c72;padding:16px 20px 18px;margin-top:auto;border-top:1px solid transparent;border-image:linear-gradient(90deg,transparent,rgba(26,122,74,.35),transparent) 1}
+.site-credit{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;text-align:center;font-size:12.5px;font-weight:700;letter-spacing:.02em;line-height:1.6;color:#0f4a2e;padding:16px 20px 18px;margin-top:auto;border-top:1px solid transparent;border-image:linear-gradient(90deg,transparent,rgba(26,122,74,.35),transparent) 1}
 .site-credit .credit-part{white-space:nowrap}
-.site-credit .credit-sep{color:#b8962e;opacity:.8}
-.site-credit.on-dark{color:rgba(255,255,255,.72);width:100%;max-width:900px;margin-top:28px;padding:14px 10px 4px;border-image:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent) 1}
+.site-credit .credit-sep{color:#b8962e;font-weight:700}
+.site-credit.on-dark{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);width:100%;max-width:900px;margin-top:28px;padding:14px 10px 4px;border-image:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent) 1}
 .site-credit.on-dark .credit-sep{color:#f0d27a}
 @media (max-width: 700px){
-  .site-credit{flex-direction:column;gap:2px;font-size:11px;padding:14px 14px 16px}
+  .site-credit{flex-direction:column;gap:2px;font-size:12px;padding:14px 14px 16px}
   .site-credit .credit-part{white-space:normal}
   .site-credit .credit-sep{display:none}
 }
+
+/* Start fresh (remove all test data), Backup & Restore page */
+.btn-danger{background:var(--red);color:#fff}.btn-danger:hover{background:#a12e22}
+.reset-card{border:1px solid #f1b8b0}
+.reset-card .card-title{color:var(--red)}
+.reset-card .fg2 input[type=checkbox]{width:auto}
+.reset-card .fg2 > label{display:flex;gap:6px;align-items:center}
+.reset-card .fg2 > label.plain{text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)}
+.reset-locked{background:var(--gray-bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-weight:600;margin-top:10px}

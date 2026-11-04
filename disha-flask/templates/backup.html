@@ -75,6 +75,37 @@
   {% endif %}
 </div>
 
+{% if can_reset %}
+<div class="card reset-card">
+  <div class="card-title" data-t>Start fresh (remove all test data)</div>
+  <div class="hint" style="margin-top:0" data-t>Use this before a demo or before handing the system to the client. It removes every report, issue, comment, Case Study, Govt. Scheme and News & Media entry, and every user account except the Super Admins. Settings, guest options and the issue tag list are kept. Report numbers start again from 1.</div>
+  {% if not reset_allowed %}
+  <div class="reset-locked">🔒 <span data-t>Locked. Real data is protected and this button cannot be used.</span></div>
+  <div class="hint" data-t>To use it before a demo, set ALLOW_DATA_RESET to true in Render (see the guide). Set it back to false before real work starts.</div>
+  {% else %}
+  <div class="flash-warn">⚠ <span data-t>This removes the data for everyone.</span>{% if b2_enabled %} <span data-t>A backup of the current data is saved first, so you can bring it back with Restore above.</span>{% else %} <span data-t>Backblaze B2 is not set up, so no automatic backup is made. Download a backup first.</span>{% endif %}</div>
+  <form method="POST" action="{{ url_for('reset_data') }}" class="form-grid">
+    {% if reset_users %}
+    <div class="fg2 full"><label data-t>Also keep these accounts (tick to keep)</label>
+      <div class="check-grid">
+        {% for u in reset_users %}
+        <label><input type="checkbox" name="keep_user" value="{{ u.username }}"> {{ u.full_name or u.username }} <span class="hint">({{ u.username }}, <span data-t>{{ u.role }}</span>)</span></label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="fg2 full"><label class="plain"><input type="checkbox" name="delete_files" value="1"> <span data-t>Also delete all uploaded photos, videos and documents from storage</span></label>
+      <div class="hint" data-t>Leave this unticked if you may want the old data back: Restore can bring back reports but not deleted files.</div>
+    </div>
+    <div class="fg2"><label data-t>Type DELETE ALL to confirm</label>
+      <input name="confirm" autocomplete="off" placeholder="DELETE ALL">
+    </div>
+    <div class="fg2" style="justify-content:flex-end"><button class="btn btn-danger" type="submit" data-t>Remove all data</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
 {% if to_migrate %}
 <div class="card">
   <div class="card-title" data-t>Move old files to Backblaze B2</div>

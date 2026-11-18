@@ -43,7 +43,7 @@
     </a>
     <div class="media-cap">
       <div class="fname">{{ f.name }}</div>
-      <div class="media-meta">{{ m.date and (m.date|dt) }} · <span data-t>{{ r.district }}</span>{% if r.block %} · {{ r.block }}{% endif %}</div>
+      <div class="media-meta">{{ m.date and (m.date|dt) }} · {{ r|districts }}{% if r.block %} · {{ r.block }}{% endif %}</div>
       <a href="{{ url_for('report_detail', report_id=r.id) }}" class="link-sm">#{{ r.id }} · <span data-t>{{ C.ACTIVITY_SHORT.get(r.activity, r.activity) }}</span></a>
     </div>
   </div>

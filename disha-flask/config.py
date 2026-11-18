@@ -5,9 +5,9 @@ Everything the client may want to change without touching the app logic
 lives here: districts, report types, activity types and their templates,
 participant categories and issue tags.
 
-PLACEHOLDERS: ACTIVITY_TYPES (their template fields) and DEFAULT_ISSUE_TREE are
-provisional. The Fisheries Team will share their existing formats and the
-proposed issue-tag list; replace the lists below when those arrive.
+PLACEHOLDERS: ACTIVITY_TYPES (their template fields) are provisional until the
+Fisheries Team shares its formats. DEFAULT_ISSUE_TREE is DISHA's coded list
+(client review 18.11.2026).
 """
 
 ORG_NAME = "Society for Direct Initiative for Social and Health Action (DISHA)"
@@ -107,10 +107,11 @@ ACTIVITY_TYPES = [
         ],
     },
     {
-        "name": "Block / District / State Conference",
-        "short": "Conference",
+        # Client review 18.11.2026: "Conference" renamed "Organisational Meeting"
+        "name": "Block / District / State Organisational Meeting",
+        "short": "Organisational Meeting",
         "fields": [
-            {"key": "level",       "label": "Conference level", "type": "select",
+            {"key": "level",       "label": "Meeting level", "type": "select",
              "options": ["Block", "District", "State"]},
             {"key": "theme",       "label": "Theme / title",            "type": "text"},
             {"key": "guests",      "label": "Chief guests / speakers",  "type": "text"},
@@ -208,6 +209,10 @@ ACTIVITY_TYPES = [
     },
 ]
 ACTIVITY_NAMES = [a["name"] for a in ACTIVITY_TYPES]
+# Old activity names that reports may still carry → current name
+RENAMED_ACTIVITIES = {
+    "Block / District / State Conference": "Block / District / State Organisational Meeting",
+}
 ACTIVITY_SHORT = {a["name"]: a["short"] for a in ACTIVITY_TYPES}
 ACTIVITY_SHORT[CONSOLIDATED] = "Consolidated"
 ACTIVITY_FIELDS = {a["name"]: a["fields"] for a in ACTIVITY_TYPES}
@@ -236,36 +241,74 @@ PARTICIPANT_LABEL = {c["key"]: c["label"] for c in PARTICIPANT_CATEGORIES}
 # ─────────────────────────────────────────────
 # Issue › Subject › Sub-subject tags (revised module, section 4).
 # The Admin edits this list on the Settings page; this is only the starting
-# list. PROVISIONAL until the Fisheries Team shares theirs.
-# Format: an issue on its own line, "- " before a subject, "-- " before a
-# sub-subject.
+# list. Client review 18.11.2026: DISHA's 63 issue tags, each with its own
+# code in brackets. More can be added on the Settings page; subjects can be
+# added under any tag ("- " before a subject, "-- " before a sub-subject).
 # ─────────────────────────────────────────────
 DEFAULT_ISSUE_TREE = """\
-Fishing Rights & Access
-- Net ban / fishing ban period
-- Access to water bodies
-Fishermen ID / Biometric Card
-- New card
-- Renewal / correction
-Social Security & Welfare Schemes
-- Savings-cum-relief
-- Old age pension
-- Accident insurance
-PMMSY
-Women Fish Workers
-- Market space
-- Credit and SHG
-Coastal Regulation (CRZ)
-Inland Water Bodies & Ponds
-- Lease of water bodies
-- Pollution
-Disaster & Climate
-- Cyclone relief
-- Compensation
-Livelihood & Market
-- Fish market infrastructure
-- Fair price
-Legal Aid
+Identity Card (01)
+Fisher Rights (02)
+Marine Fishing (03)
+Inland Capture Fishing (04)
+Inland Culture Fishing (05)
+Intensive Aquaculture (06)
+Cage Culture (07)
+Fishing Ban Period (08)
+Fish Drying (09)
+Vending (10)
+Net Making / Repairing (11)
+Boat Making / Repairing (12)
+Road (13)
+Jetty (14)
+Landing Centre Infrastructure (15)
+Transport (16)
+Market (17)
+Fish Drying Platform (18)
+Dry Fish Business (19)
+Value Added Products (20)
+Women Fishworker (21)
+Lease of Water Body (22)
+Life Insurance (23)
+Accident Insurance (24)
+House Insurance (25)
+Equipment Insurance (26)
+Health Insurance (27)
+Parametric Insurance (28)
+Pension (29)
+Widow Pension (30)
+Death Benefit (31)
+Children Education (32)
+Preferential Access (33)
+International Conventions / Agreements (34)
+Acts, Rules, Notifications Orders (35)
+Protected Area (36)
+Coastal Water (37)
+Estuary (38)
+River (39)
+Lake (40)
+Reservoir (41)
+Tanks and Ponds (42)
+Cyclone and Inclement Weather (43)
+Erosion (44)
+Climate Resilience (45)
+MFRA & its Violation (46)
+CRZ & its Violation (47)
+FRA & its Violation (48)
+EEZ Fishing Rules (49)
+NPOA Consultations (50)
+Public Hearing (51)
+Credit and Financial Inclusion (52)
+Cooperative Societies / Fishermen Co-operatives (53)
+Marketing and Cold Chain Infrastructure (54)
+Water Pollution and Effluent Discharge (55)
+Dredging and Siltation (56)
+Navigation and Inland Waterways (57)
+Illegal Fishing and Unauthorized Gear (58)
+Fish Disease and Health Management (59)
+Feed and Seed Quality Control (60)
+Relief and Rehabilitation (61)
+Skill Development and Capacity Building (62)
+Digital Governance and Portals (63)
 """
 
 # Top-level issues of the starting list (demo data, first start)
@@ -277,16 +320,23 @@ SOURCE_CHANNELS = ["WhatsApp", "Email", "Word document", "PDF", "Phone call",
                    "Field visit / in person", "Other"]
 
 # ─────────────────────────────────────────────
-# Periods. Quarters and halves follow the Indian financial year
-# (April–March): Q1 = Apr–Jun, H1 = Apr–Sep.
+# Periods. Client review 18.11.2026: every report period follows the
+# calendar year (January–December): Q1 = Jan–Mar, H1 = Jan–Jun, the annual
+# report covers January–December. Reports entered before this change keep
+# their April–March period (column year_basis is empty for them).
 # ─────────────────────────────────────────────
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December"]
 MONTHS_SHORT = [m[:3] for m in MONTHS]
-FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]   # financial-year order
-QUARTERS = ["1st Quarter (Apr–Jun)", "2nd Quarter (Jul–Sep)",
-            "3rd Quarter (Oct–Dec)", "4th Quarter (Jan–Mar)"]
-HALVES = ["1st Half (Apr–Sep)", "2nd Half (Oct–Mar)"]
+QUARTERS = ["1st Quarter (Jan–Mar)", "2nd Quarter (Apr–Jun)",
+            "3rd Quarter (Jul–Sep)", "4th Quarter (Oct–Dec)"]
+HALVES = ["1st Half (Jan–Jun)", "2nd Half (Jul–Dec)"]
+CALENDAR = "calendar"     # reports.year_basis for calendar-year periods
+# Older reports (April–March financial year)
+FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
+FY_QUARTERS = ["1st Quarter (Apr–Jun)", "2nd Quarter (Jul–Sep)",
+               "3rd Quarter (Oct–Dec)", "4th Quarter (Jan–Mar)"]
+FY_HALVES = ["1st Half (Apr–Sep)", "2nd Half (Oct–Mar)"]
 
 # ─────────────────────────────────────────────
 # Attachments
@@ -325,7 +375,7 @@ ROLE_HELP = {
 
 # Names of report fields, for the edit history ("Changed: …")
 FIELD_LABELS = {
-    "district": "District", "block": "Block", "gp": "Gram Panchayat", "village": "Village",
+    "district": "District", "districts": "Districts", "block": "Block", "gp": "Gram Panchayat", "village": "Village",
     "source_channel": "Source", "activity": "Activity type", "period": "Date / period",
     "location": "Venue", "participants": "Participants", "tag_paths": "Issue tags",
     "details": "Activity format", "description": "Description", "remarks": "Remarks",

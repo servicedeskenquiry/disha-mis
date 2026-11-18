@@ -50,6 +50,9 @@
           <span class="nav-icon">💬</span><span data-t>Returned to Me</span>{% if returned_count %}<span class="nav-badge">{{ returned_count }}</span>{% endif %}
         </a>
         {% endif %}
+        <a class="nav-item {% if request.endpoint == 'rejected_reports' %}active{% endif %}" href="{{ url_for('rejected_reports') }}">
+          <span class="nav-icon">❌</span><span data-t>Rejected Reports</span>
+        </a>
         {% if can_download %}
         <a class="nav-item {% if request.endpoint == 'export_page' %}active{% endif %}" href="{{ url_for('export_page') }}">
           <span class="nav-icon">📤</span><span data-t>Export</span>

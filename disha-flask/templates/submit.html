@@ -77,12 +77,16 @@
       <div class="sec-div" data-t>📋 Report Details</div>
       <div class="form-grid">
         <div class="fg2">
-          <label for="f-district"><span data-t>Active District</span> *</label>
-          <select name="district" id="f-district" required>
-            <option value="" data-t>-- Select --</option>
-            {% for d in C.DISTRICTS %}<option value="{{ d }}" {% if R.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
-            <option value="{{ C.HEAD_OFFICE }}" class="periodic-only" {% if R.get('district') == C.HEAD_OFFICE %}selected{% endif %} data-t>{{ C.HEAD_OFFICE }}</option>
-          </select>
+          {% set picked = R.get('districts') or ([R.district] if R.get('district') else []) %}
+          <label for="f-district-sum"><span data-t>District</span> *</label>
+          <details class="multi-pick" id="f-district">
+            <summary id="f-district-sum"><span class="mp-text" data-empty="-- Select --"></span></summary>
+            <div class="mp-list">
+              <div class="hint" style="margin:0 0 4px" data-t>Tick one district, or several if the activity covered more than one.</div>
+              {% for d in C.DISTRICTS %}<label><input type="checkbox" name="districts" value="{{ d }}" {% if d in picked %}checked{% endif %}> <span data-t>{{ d }}</span></label>{% endfor %}
+              <label class="periodic-only"><input type="checkbox" name="districts" value="{{ C.HEAD_OFFICE }}" {% if C.HEAD_OFFICE in picked %}checked{% endif %}> <span data-t>{{ C.HEAD_OFFICE }}</span></label>
+            </div>
+          </details>
         </div>
         <div class="fg2">
           <label for="f-activity"><span data-t>Activity Type</span> *</label>
@@ -108,6 +112,7 @@
           </div>
           <datalist id="dl-block"></datalist><datalist id="dl-gp"></datalist><datalist id="dl-village"></datalist>
           <div class="hint full-row" data-t>Type the name, or pick one used before in this district so the spelling stays the same.</div>
+          <div class="hint full-row multi-only" hidden data-t>Several districts: write the Blocks / GPs / Villages separated by commas, or leave them empty.</div>
         </div>
 
         <!-- Date (Daily) / Period (periodic reports) -->
@@ -115,33 +120,41 @@
           <label for="f-date"><span data-t>Date</span> *</label>
           <input type="date" name="activity_date" id="f-date" max="{{ today.isoformat() }}" value="{{ R.get('activity_date') or '' }}">
         </div>
+        {# Periods follow the calendar year, January–December (client review 18.11.2026) #}
+        {% set sel_year = R.get('fy') or this_year %}
+        {% macro year_select() %}<select name="fy" aria-label="Year">{% for y in years %}<option value="{{ y }}" {% if y == sel_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>{% endmacro %}
+        {% set cur_q = R.get('quarter') or ((today.month - 1) // 3 + 1) %}
+        {% set cur_h = R.get('half') or ((today.month - 1) // 6 + 1) %}
         <div class="fg2 period-group" data-for="monthly">
           <label><span data-t>Period</span> *</label>
           <div class="period-row">
-            <select name="month">
-              {% for m in C.FY_MONTHS %}<option value="{{ m }}" {% if m == (R.get('month') or today.month) %}selected{% endif %} data-t>{{ C.MONTHS[m-1] }}</option>{% endfor %}
+            <select name="month" aria-label="Month">
+              {% for m in range(1, 13) %}<option value="{{ m }}" {% if m == (R.get('month') or today.month) %}selected{% endif %} data-t>{{ C.MONTHS[m-1] }}</option>{% endfor %}
             </select>
-            <select name="fy">{% for y in fys %}<option value="{{ y }}" {% if y == (R.get('fy') or current_fy) %}selected{% endif %}>{{ fy_label(y) }}</option>{% endfor %}</select>
+            {{ year_select() }}
           </div>
         </div>
         <div class="fg2 period-group" data-for="quarterly">
           <label><span data-t>Period</span> *</label>
           <div class="period-row">
-            <select name="quarter">{% for q in C.QUARTERS %}<option value="{{ loop.index }}" {% if R.get('quarter') == loop.index %}selected{% endif %} data-t>{{ q }}</option>{% endfor %}</select>
-            <select name="fy">{% for y in fys %}<option value="{{ y }}" {% if y == (R.get('fy') or current_fy) %}selected{% endif %}>{{ fy_label(y) }}</option>{% endfor %}</select>
+            <select name="quarter" aria-label="Quarter">{% for q in C.QUARTERS %}<option value="{{ loop.index }}" {% if cur_q == loop.index %}selected{% endif %} data-t>{{ q }}</option>{% endfor %}</select>
+            {{ year_select() }}
           </div>
         </div>
         <div class="fg2 period-group" data-for="halfyearly">
           <label><span data-t>Period</span> *</label>
           <div class="period-row">
-            <select name="half">{% for h in C.HALVES %}<option value="{{ loop.index }}" {% if R.get('half') == loop.index %}selected{% endif %} data-t>{{ h }}</option>{% endfor %}</select>
-            <select name="fy">{% for y in fys %}<option value="{{ y }}" {% if y == (R.get('fy') or current_fy) %}selected{% endif %}>{{ fy_label(y) }}</option>{% endfor %}</select>
+            <select name="half" aria-label="Half-year">{% for h in C.HALVES %}<option value="{{ loop.index }}" {% if cur_h == loop.index %}selected{% endif %} data-t>{{ h }}</option>{% endfor %}</select>
+            {{ year_select() }}
           </div>
         </div>
         <div class="fg2 period-group" data-for="annual">
-          <label><span data-t>Period</span> *</label>
-          <select name="fy">{% for y in fys %}<option value="{{ y }}" {% if y == (R.get('fy') or current_fy) %}selected{% endif %}>{{ fy_label(y) }}</option>{% endfor %}</select>
+          <label><span data-t>Period</span> * <small class="muted" data-t>(January–December)</small></label>
+          {{ year_select() }}
         </div>
+        {% if R.get('old_fy_period') %}
+        <div class="fg2 full hint period-group" data-for="{{ R.rtype }}">⚠ <span data-t>This report was entered with the April–March year:</span> <strong>{{ R.old_fy_period }}</strong>. <span data-t>Periods now follow the calendar year (January–December). Check the period above before saving.</span></div>
+        {% endif %}
 
         <div class="fg2">
           <label for="f-loc" data-t>Venue</label>
@@ -310,7 +323,7 @@
       <input type="hidden" name="confirm_duplicate" id="confirm-dup" value="">
       <div class="dup-box" id="dup-box" hidden>
         <strong data-t>⚠ This may already be entered</strong>
-        <div data-t>These reports have the same district, activity type and date/period:</div>
+        <div data-t>These reports have a district in common and the same activity type and date/period:</div>
         <ul id="dup-list"></ul>
         <div class="btn-group" style="margin-top:6px">
           <button type="button" class="btn btn-primary btn-sm" onclick="submitAnyway()" data-t>It is a different activity, submit anyway</button>

@@ -30,6 +30,36 @@ def created_date(r):
         return None
 
 
+def is_calendar(r):
+    """Periods of reports entered since the client review of 18.11.2026
+    follow the calendar year; `fy` then holds the calendar year. Older
+    reports keep their April–March financial year."""
+    return r.get("year_basis") == C.CALENDAR
+
+
+def districts_of(r):
+    """Every district a report covers (a report may cover several)."""
+    ds = r.get("districts") or []
+    if not ds and r.get("district"):
+        ds = [r["district"]]
+    return list(ds)
+
+
+def in_district(r, district):
+    return district in districts_of(r)
+
+
+def districts_text(r):
+    return ", ".join(districts_of(r))
+
+
+def parse_day(value):
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
 def activity_month(r):
     """(year, month) the work in a report belongs to."""
     if r.get("rtype") == "daily" and r.get("activity_date"):
@@ -37,13 +67,18 @@ def activity_month(r):
         return d.year, d.month
     if r.get("rtype") == "monthly" and r.get("month") and r.get("fy"):
         m = int(r["month"])
+        if is_calendar(r):
+            return int(r["fy"]), m
         return (int(r["fy"]) if m >= 4 else int(r["fy"]) + 1), m
+    rng = period_range(r)
+    if rng:
+        return rng[0].year, rng[0].month
     d = created_date(r)
     return (d.year, d.month) if d else (None, None)
 
 
 def report_fy(r):
-    if r.get("fy"):
+    if r.get("fy") and not is_calendar(r):
         return int(r["fy"])
     y, m = activity_month(r)
     return fy_of(date(y, m, 1)) if y else None
@@ -61,10 +96,25 @@ def available_years(reports, today=None):
     return sorted(years, reverse=True)
 
 
-def month_axis(keys, year=None, cap=24):
-    """Months for a chart: January–December of `year`, or (all years) every
-    month from the first to the last one in `keys`, at most `cap` months.
+def month_axis(keys, year=None, cap=24, start=None, end=None):
+    """Months for a chart: January–December of `year`; every month from
+    `start` to `end` (dates, custom period); or (all years) every month from
+    the first to the last one in `keys`, at most `cap` months.
     Returns ([(year, month)], labels)."""
+    if start or end:
+        keys = [k for k in keys if k and k[0]]
+        first = (start.year, start.month) if start else (min(keys) if keys else (end.year, end.month))
+        last = (end.year, end.month) if end else (max(keys) if keys else first)
+        if not year and first[0] == last[0] and first[1] == 1 and last[1] == 12:
+            year = first[0]
+        else:
+            y, m = first
+            axis = []
+            while (y, m) <= last:
+                axis.append((y, m))
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+            axis = axis[-max(cap, 60):]
+            return axis, [f"{C.MONTHS_SHORT[m - 1]} {str(y)[-2:]}" for y, m in axis]
     if year:
         axis = [(int(year), m) for m in range(1, 13)]
         return axis, list(C.MONTHS_SHORT)
@@ -90,19 +140,45 @@ def is_activity(r):
 # Filters (shared by every page – tag filter works everywhere)
 # ─────────────────────────────────────────────
 FILTER_KEYS = ("rtype", "status", "district", "tag", "subject", "activity", "year", "fy",
-               "month", "q")
+               "month", "date_from", "date_to", "q")
 
 
 def read_filters(args):
+    """Filter values from the address bar. date_from / date_to (YYYY-MM-DD)
+    give a custom period; a wrong date is ignored."""
     f = {k: (args.get(k) or "").strip() for k in FILTER_KEYS}
+    for k in ("date_from", "date_to"):
+        if f[k] and not parse_day(f[k]):
+            f[k] = ""
+    if f["date_from"] and f["date_to"] and f["date_from"] > f["date_to"]:
+        f["date_from"], f["date_to"] = f["date_to"], f["date_from"]
     return {k: v for k, v in f.items() if v}
+
+
+def date_range_of(filters):
+    """(start, end) dates of a custom period, either may be None."""
+    return parse_day(filters.get("date_from")), parse_day(filters.get("date_to"))
+
+
+def in_range(r, start=None, end=None):
+    """The report's date or period falls (at least partly) inside start–end."""
+    if not start and not end:
+        return True
+    rng = period_range(r)
+    if not rng:
+        d = created_date(r)
+        if not d:
+            return False
+        rng = (d, d)
+    return not ((start and rng[1] < start) or (end and rng[0] > end))
 
 
 def filter_reports(reports, rtype=None, status=None, district=None, tag=None,
                    activity=None, fy=None, month=None, q=None, approved_only=False,
-                   subject=None, year=None):
+                   subject=None, year=None, date_from=None, date_to=None):
     out = []
     ql = (q or "").lower()
+    start, end = parse_day(date_from), parse_day(date_to)
     for r in reports:
         if approved_only and r.get("status") != "Approved":
             continue
@@ -110,7 +186,7 @@ def filter_reports(reports, rtype=None, status=None, district=None, tag=None,
             continue
         if status and r.get("status") != status:
             continue
-        if district and r.get("district") != district:
+        if district and not in_district(r, district):
             continue
         if tag and tag not in (r.get("tags") or []):
             continue
@@ -124,8 +200,10 @@ def filter_reports(reports, rtype=None, status=None, district=None, tag=None,
             continue
         if month and str(activity_month(r)[1]) != str(month):
             continue
+        if (start or end) and not in_range(r, start, end):
+            continue
         if ql:
-            hay = " ".join(str(r.get(k) or "") for k in
+            hay = districts_text(r) + " " + " ".join(str(r.get(k) or "") for k in
                            ("id", "district", "block", "gp", "village", "activity",
                             "period", "location", "source_channel", "description",
                             "remarks", "submitted_by")).lower()
@@ -145,16 +223,16 @@ def available_fys(reports, today=None):
 # ─────────────────────────────────────────────
 # Dashboard
 # ─────────────────────────────────────────────
-def dashboard(reports, today=None, year=None):
+def dashboard(reports, today=None, year=None, start=None, end=None):
     """Totals and charts. `year`: calendar year shown month by month
-    (January–December); empty = all years."""
+    (January–December); start/end: custom period; empty = all years."""
     today = today or date.today()
     status = Counter(r.get("status") for r in reports)
     this_month = [r for r in reports if activity_month(r) == (today.year, today.month)]
     total = len(reports)
     per_month = Counter(activity_month(r) for r in reports)
-    axis, labels = month_axis(per_month.keys(), year)
-    by_district = Counter(r.get("district") for r in reports)
+    axis, labels = month_axis(per_month.keys(), year, start=start, end=end)
+    by_district = Counter(d for r in reports for d in districts_of(r))
     by_activity = Counter(r.get("activity") for r in reports if is_activity(r))
     return {
         "year": year,
@@ -163,10 +241,11 @@ def dashboard(reports, today=None, year=None):
         "pending": sum(status.get(s, 0) for s in C.REVIEW_STATUSES),
         "returned": sum(status.get(s, 0) for s in C.RETURNED_STATUSES),
         "approved": status.get("Approved", 0),
+        "rejected": status.get("Rejected", 0),
         "approval_rate": round(100 * status.get("Approved", 0) / total) if total else 0,
         "active_districts": len(C.DISTRICTS),
-        "reporting_districts": len({r.get("district") for r in this_month
-                                    if r.get("district") in C.DISTRICTS}),
+        "reporting_districts": len({d for r in reports for d in districts_of(r)
+                                    if d in C.DISTRICTS}),
         "charts": {
             "monthly": {"labels": labels, "data": [per_month.get(k, 0) for k in axis]},
             "status": {"labels": [C.STATUS_LABEL[s] for s in C.STATUSES],
@@ -182,20 +261,23 @@ def dashboard(reports, today=None, year=None):
 # ─────────────────────────────────────────────
 # All Reports › Dashboard
 # ─────────────────────────────────────────────
-def submission_overview(reports, year=None, month=None):
+def submission_overview(reports, year=None, month=None, start=None, end=None):
     """Reports submitted per month (or per day of one month of one year),
-    by report type. Counted by submission date; empty year = all years."""
+    by report type. Counted by submission date; empty year = all years;
+    start/end: custom period."""
     import calendar
     dated = [(created_date(r), r) for r in reports]
     dated = [(d, r) for d, r in dated if d and (not year or d.year == int(year))
-             and (not month or d.month == int(month))]
+             and (not month or d.month == int(month))
+             and (not start or d >= start) and (not end or d <= end)]
     if month and year:
         days = calendar.monthrange(int(year), int(month))[1]
         labels = [str(d) for d in range(1, days + 1)]
         index = {(int(year), int(month), d): d - 1 for d in range(1, days + 1)}
         key = lambda d: (d.year, d.month, d.day)   # noqa: E731
     else:
-        axis, labels = month_axis({(d.year, d.month) for d, _ in dated}, year)
+        axis, labels = month_axis({(d.year, d.month) for d, _ in dated}, year,
+                                  start=start, end=end)
         index = {k: i for i, k in enumerate(axis)}
         key = lambda d: (d.year, d.month)   # noqa: E731
     series = {t: [0] * len(labels) for t in C.REPORT_TYPE_KEYS}
@@ -219,13 +301,13 @@ def submission_overview(reports, year=None, month=None):
     }
 
 
-def district_progress(reports, district, year=None):
+def district_progress(reports, district, year=None, start=None, end=None):
     """Month-wise activity progress for one district (or all if district is
-    empty), for a calendar year (January–December) or all years."""
+    empty), for a calendar year (January–December), a custom period or all years."""
     acts = [r for r in reports if is_activity(r)
             and (not year or report_year(r) == int(year))
-            and (not district or r.get("district") == district)]
-    axis, labels = month_axis({activity_month(r) for r in acts}, year)
+            and (not district or in_district(r, district))]
+    axis, labels = month_axis({activity_month(r) for r in acts}, year, start=start, end=end)
     index = {k: i for i, k in enumerate(axis)}
     matrix = {a: [0] * len(axis) for a in C.ACTIVITY_NAMES}
     totals = Counter()
@@ -255,7 +337,7 @@ def district_matrix(reports, year=None):
     rows = []
     for d in C.PERIODIC_DISTRICTS:
         c = Counter(r["activity"] for r in reports
-                    if is_activity(r) and r.get("district") == d
+                    if is_activity(r) and in_district(r, d)
                     and (not year or report_year(r) == int(year)))
         rows.append({"district": d, "counts": [c.get(a, 0) for a in C.ACTIVITY_NAMES],
                      "total": sum(c.values())})
@@ -272,7 +354,8 @@ def monthly_tracker(reports, year, today=None):
         if r.get("rtype") == "monthly" and r.get("month"):
             y, m = activity_month(r)
             if y == year:
-                done.setdefault((r["district"], m), r)
+                for d in districts_of(r):
+                    done.setdefault((d, m), r)
     rows = []
     for d in C.PERIODIC_DISTRICTS:
         cells = []
@@ -310,6 +393,16 @@ def period_range(r):
             d = date.fromisoformat(str(r.get("activity_date"))[:10])
             return d, d
         fy = int(r.get("fy"))
+        if is_calendar(r):
+            # Calendar year: Q1 = Jan–Mar, H1 = Jan–Jun, annual = Jan–Dec
+            first, size = {"monthly": (int(r.get("month") or 0), 1),
+                           "quarterly": (3 * (int(r.get("quarter") or 0) - 1) + 1, 3),
+                           "halfyearly": (6 * (int(r.get("half") or 0) - 1) + 1, 6),
+                           "annual": (1, 12)}[r["rtype"]]
+            if not 1 <= first <= 12:
+                return None
+            ey, em = _add_months(fy, first, size - 1)
+            return date(fy, first, 1), _month_end(ey, em)
         if r["rtype"] == "monthly":
             m = int(r["month"])
             y = fy if m >= 4 else fy + 1
@@ -330,9 +423,10 @@ def period_range(r):
 
 
 def _covers(periodic, daily):
-    """Head Office reports cover every district."""
-    return (periodic.get("district") == C.HEAD_OFFICE
-            or periodic.get("district") == daily.get("district"))
+    """Head Office reports cover every district; otherwise the two reports
+    must share a district."""
+    pd = districts_of(periodic)
+    return C.HEAD_OFFICE in pd or bool(set(pd) & set(districts_of(daily)))
 
 
 def linked_daily(periodic, reports):
@@ -363,7 +457,7 @@ def containing_periodic(daily, reports):
         rng = period_range(r)
         if rng and rng[0] <= d[0] <= rng[1]:
             out.append(r)
-    return sorted(out, key=lambda r: (order.get(r["rtype"], 9), r.get("district") == C.HEAD_OFFICE))
+    return sorted(out, key=lambda r: (order.get(r["rtype"], 9), C.HEAD_OFFICE in districts_of(r)))
 
 
 def link_summary(daily_reports):
@@ -408,7 +502,7 @@ def issue_overview(reports, issue_names):
             "issue": name, "in_list": name in issue_names, "total": len(rs),
             "activities": len(acts),
             "approved": sum(1 for r in rs if r.get("status") == "Approved"),
-            "districts": len({r.get("district") for r in rs}),
+            "districts": len({d for r in rs for d in districts_of(r)}),
             "participants": sum(int(r.get("participants_total") or 0) for r in acts),
             "followups": sum(1 for r in rs if needs_followup(r)),
             "latest": latest if latest and latest != date.min else None,
@@ -416,34 +510,30 @@ def issue_overview(reports, issue_names):
     return rows
 
 
-def issue_detail(reports, path, subjects, fy=None):
-    """Everything tagged with an issue (or one of its subjects), for one FY or all time.
+def issue_detail(reports, path, subjects, year=None, start=None, end=None):
+    """Everything tagged with an issue (or one of its subjects), for one
+    calendar year, a custom period (start–end) or all time.
 
     subjects: [(path, label)] of the next level down, for the breakdown.
     """
     rs = [r for r in reports if path in (r.get("tag_paths") or r.get("tags") or [])]
-    if fy:
-        rs = [r for r in rs if str(report_fy(r)) == str(fy)]
+    if year:
+        rs = [r for r in rs if str(report_year(r)) == str(year)]
+    if start or end:
+        rs = [r for r in rs if in_range(r, start, end)]
     rs.sort(key=sort_date, reverse=True)
     acts = [r for r in rs if is_activity(r)]
-    month_idx = {m: i for i, m in enumerate(C.FY_MONTHS)}
-    # Monthly volume: one FY, or the last 12 months that have data
-    if fy:
-        labels = [C.MONTHS_SHORT[m - 1] for m in C.FY_MONTHS]
-        monthly = [0] * 12
-        for r in acts:
-            monthly[month_idx[sort_date(r).month]] += 1
-    else:
-        counts = Counter((sort_date(r).year, sort_date(r).month) for r in acts)
-        keys = sorted(counts)[-12:]
-        labels = [f"{C.MONTHS_SHORT[m - 1]} {str(y)[-2:]}" for y, m in keys]
-        monthly = [counts[k] for k in keys]
+    # Monthly volume: January–December of one year, the custom period, or
+    # every month that has data (at most the last 24)
+    counts = Counter((sort_date(r).year, sort_date(r).month) for r in acts)
+    axis, labels = month_axis(counts.keys(), year, start=start, end=end)
+    monthly = [counts.get(k, 0) for k in axis]
     timeline = OrderedDict()
     for r in rs:
         d = sort_date(r)
         timeline.setdefault(f"{C.MONTHS[d.month - 1]} {d.year}" if d != date.min else "—", []).append(r)
     by_activity = Counter(r.get("activity") for r in acts)
-    by_district = Counter(r.get("district") for r in rs)
+    by_district = Counter(d for r in rs for d in districts_of(r))
     status = Counter(r.get("status") for r in rs)
     return {
         "reports": rs, "total": len(rs), "activities": len(acts),
@@ -465,3 +555,55 @@ def issue_detail(reports, path, subjects, fy=None):
                        "data": [status.get(s, 0) for s in C.STATUSES]},
         },
     }
+
+
+# ─────────────────────────────────────────────
+# Rejected reports, month by month (client review 18.11.2026)
+# ─────────────────────────────────────────────
+def _rejections(r):
+    """Every rejection of a report: [(date, by, reason)], oldest first."""
+    out = []
+    for h in r.get("history") or []:
+        if h.get("action") == "Rejected":
+            try:
+                d = datetime.fromisoformat(str(h.get("at"))[:19]).date()
+            except (TypeError, ValueError):
+                d = None
+            out.append((d, h.get("by") or "", h.get("note") or ""))
+    if not out and r.get("status") == "Rejected":
+        # Rejected before the history was kept: use the last change
+        d = created_date({"created_at": r.get("updated_at") or r.get("created_at")})
+        reason = next((c.get("text") for c in reversed(r.get("comments") or [])
+                       if c.get("kind") == "reject"), "")
+        out.append((d, "", reason or ""))
+    return out
+
+
+def rejected_by_month(reports, ever=False, year=None, start=None, end=None):
+    """Rejected reports grouped by the month they were (last) rejected, newest
+    first. ever=False: only reports that are still rejected; ever=True: every
+    rejection, also of reports corrected and resubmitted since."""
+    rows = []
+    for r in reports:
+        if not ever and r.get("status") != "Rejected":
+            continue
+        rej = _rejections(r)
+        if not rej:
+            continue
+        for d, by, reason in (rej if ever else rej[-1:]):
+            if year and (not d or d.year != int(year)):
+                continue
+            if (start and (not d or d < start)) or (end and (not d or d > end)):
+                continue
+            rows.append({"report": r, "date": d, "by": by, "reason": reason})
+    rows.sort(key=lambda x: (x["date"] or date.min, x["report"]["id"]), reverse=True)
+    months = OrderedDict()
+    for row in rows:
+        d = row["date"]
+        key = (d.year, d.month) if d else (0, 0)
+        if key not in months:
+            months[key] = {"label": f"{C.MONTHS[d.month - 1]} {d.year}" if d else "—",
+                           "month": d.month if d else None, "year": d.year if d else None,
+                           "rows": []}
+        months[key]["rows"].append(row)
+    return {"months": list(months.values()), "total": len(rows)}

@@ -1,0 +1,17 @@
+{# Custom time period (client review 18.11.2026): any From–To dates, over several years if needed. Expects date_from, date_to. #}
+<span class="period-pick">
+  <label><span data-t>From</span> <input type="date" name="date_from" value="{{ date_from or '' }}" aria-label="From date"></label>
+  <label><span data-t>To</span> <input type="date" name="date_to" value="{{ date_to or '' }}" aria-label="To date"></label>
+  <select class="period-preset" aria-label="Quick period" onchange="setPeriodPreset(this)">
+    <option value="" data-t>Quick period…</option>
+    <option value="this_month" data-t>This month</option>
+    <option value="last_month" data-t>Last month</option>
+    <option value="last_3" data-t>Last 3 months</option>
+    <option value="last_6" data-t>Last 6 months</option>
+    <option value="this_year" data-t>This year</option>
+    <option value="last_year" data-t>Last year</option>
+    <option value="last_2y" data-t>Last 2 years</option>
+    <option value="clear" data-t>No date limit</option>
+  </select>
+  {% if not no_apply %}<button type="submit" class="btn btn-primary btn-sm" data-t>Apply</button>{% endif %}
+</span>

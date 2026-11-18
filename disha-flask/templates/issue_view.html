@@ -3,25 +3,27 @@
 {% block topbar_title %}<span data-t>Issue Tracking</span>{% endblock %}
 
 {% block content %}
+{% set keep = {'year': year or none, 'date_from': date_from or none, 'date_to': date_to or none} %}
 <div class="crumbs">
   <a href="{{ url_for('issues') }}" data-t>All issues</a>
-  {% for c in crumbs %} › {% if loop.last %}<strong data-t>{{ c }}</strong>{% else %}<a href="{{ url_for('issue_view', path=crumbs[:loop.index]|join(T.SEP), fy=fy) }}" data-t>{{ c }}</a>{% endif %}{% endfor %}
+  {% for c in crumbs %} › {% if loop.last %}<strong data-t>{{ c }}</strong>{% else %}<a href="{{ url_for('issue_view', path=crumbs[:loop.index]|join(T.SEP), **keep) }}" data-t>{{ c }}</a>{% endif %}{% endfor %}
 </div>
 
 <div class="page-head">
   <form method="GET" class="inline-filter">
     <input type="hidden" name="path" value="{{ path }}">
-    <label for="iv-fy" data-t>Period</label>
-    <select name="fy" id="iv-fy" onchange="this.form.submit()">
+    <label for="iv-year" data-t>Year</label>
+    <select name="year" id="iv-year" onchange="this.form.submit()">
       <option value="" data-t>All years</option>
-      {% for y in fys %}<option value="{{ y }}" {% if fy|string == y|string %}selected{% endif %}>{{ fy_label(y) }}</option>{% endfor %}
+      {% for y in years %}<option value="{{ y }}" {% if year|string == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
     </select>
+    {% include '_period.html' %}
   </form>
   {% if can_download and data.total %}
   <div class="export-btns">
     <span data-t>Download</span>:
     {% for fmt, label in [('xlsx','Excel'),('docx','Word'),('pdf','PDF')] %}
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('export_file', fmt=fmt, subject=path, fy=fy or none) }}">{{ label }}</a>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('export_file', fmt=fmt, subject=path, **keep) }}">{{ label }}</a>
     {% endfor %}
   </div>
   {% endif %}
@@ -39,7 +41,7 @@
   <div class="card-title" data-t>{{ 'Subjects' if crumbs|length == 1 else 'Sub-subjects' }}</div>
   <div>
     {% for p, label, n in data.subjects %}
-    <a class="tag tag-path" href="{{ url_for('issue_view', path=p, fy=fy) }}"><span data-t>{{ label }}</span> · {{ n }}</a>
+    <a class="tag tag-path" href="{{ url_for('issue_view', path=p, **keep) }}"><span data-t>{{ label }}</span> · {{ n }}</a>
     {% endfor %}
   </div>
 </div>
@@ -48,7 +50,7 @@
 {% if data.total %}
 <div class="charts-row">
   <div class="chart-card wide">
-    <div class="chart-title"><span data-t>Activities by month</span> <small>{{ fy_label(fy|int) if fy else '' }}</small></div>
+    <div class="chart-title"><span data-t>Activities by month</span> <small>{% if date_from or date_to %}{{ date_from|dt if date_from else '…' }} – {{ date_to|dt if date_to else '…' }}{% else %}{{ year or '' }}{% endif %}</small></div>
     <div class="chart-wrap"><canvas id="ivMonthly"></canvas></div>
   </div>
   <div class="chart-card">
@@ -73,7 +75,7 @@
   <div class="card-title" data-t>⏳ Follow-ups open</div>
   <ul class="link-list">
     {% for r in data.followups %}
-    <li><a href="{{ url_for('report_detail', report_id=r.id) }}">#{{ r.id }}</a> · <span data-t>{{ r.activity }}</span> · <span data-t>{{ r.district }}</span> · {{ r.period }}
+    <li><a href="{{ url_for('report_detail', report_id=r.id) }}">#{{ r.id }}</a> · <span data-t>{{ r.activity }}</span> · {{ r|districts }} · {{ r.period }}
       {% set d = r.details or {} %}
       {% if d.reply %} · <span class="pill pill-pending" data-t>{{ d.reply }}</span>{% endif %}
       {% if d.followup %}<div class="h-note">{{ d.followup }}</div>{% endif %}
@@ -96,7 +98,7 @@
         <td style="width:60px"><strong>#{{ r.id }}</strong></td>
         <td style="width:110px">{{ r.period }}</td>
         <td><span class="pill pill-{{ r.rtype }}" data-t>{{ C.REPORT_TYPE_SHORT[r.rtype] }}</span> <span data-t>{{ r.activity }}</span></td>
-        <td><span data-t>{{ r.district }}</span>{% if r.block %} · {{ r.block }}{% endif %}{% if r.village %} · {{ r.village }}{% endif %}</td>
+        <td>{{ r|districts }}{% if r.block %} · {{ r.block }}{% endif %}{% if r.village %} · {{ r.village }}{% endif %}</td>
         <td>{% for p in T.leaf_paths(r.tag_paths or r.tags) if p.startswith(path) and p != path %}<span class="tag">{{ p[path|length + T.SEP|length:] }}</span>{% endfor %}</td>
         <td style="width:110px"><span class="pill pill-{{ r.status|lower }}" data-t>{{ C.STATUS_LABEL.get(r.status, r.status) }}</span></td>
       </tr>

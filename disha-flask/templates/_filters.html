@@ -20,7 +20,6 @@
     <option value="" data-t>All activity types</option>
     {% for a in C.ACTIVITY_NAMES %}<option value="{{ a }}" {% if filters.get('activity') == a %}selected{% endif %} data-t>{{ a }}</option>{% endfor %}
   </select>
-  {% if filters.get('fy') %}<input type="hidden" name="fy" value="{{ filters.fy }}">{% endif %}
   <select name="year" aria-label="Year">
     <option value="" data-t>All years</option>
     {% for y in years %}<option value="{{ y }}" {% if filters.get('year')|string == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
@@ -29,6 +28,7 @@
     <option value="" data-t>All months</option>
     {% for m in range(1, 13) %}<option value="{{ m }}" {% if filters.get('month')|string == m|string %}selected{% endif %} data-t>{{ C.MONTHS[m-1] }}</option>{% endfor %}
   </select>
+  {% with date_from=filters.get('date_from'), date_to=filters.get('date_to'), no_apply=True %}{% include '_period.html' %}{% endwith %}
   {% if 'status' not in hide %}
   <select name="status" aria-label="Status">
     <option value="" data-t>All statuses</option>

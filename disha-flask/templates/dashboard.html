@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="page-head">
-  <div class="page-sub"><span data-t>Overview of DISHA Fisheries MIS</span> — {% if year %}{{ year }}{% else %}<span data-t>All years</span>{% endif %}{% if month %} · <span data-t>{{ C.MONTHS[month-1] }}</span>{% endif %}</div>
+  <div class="page-sub"><span data-t>Overview of DISHA Fisheries MIS</span> — {% if date_from or date_to %}{{ date_from|dt if date_from else '…' }} – {{ date_to|dt if date_to else '…' }}{% elif year %}{{ year }}{% else %}<span data-t>All years</span>{% endif %}{% if month %} · <span data-t>{{ C.MONTHS[month-1] }}</span>{% endif %}</div>
   <form method="GET" class="inline-filter">
     <label for="dash-year" data-t>Year</label>
     <select name="year" id="dash-year" onchange="this.form.submit()">
@@ -21,6 +21,8 @@
       <option value="" data-t>All tags</option>
       {% for t in issue_tags %}<option value="{{ t }}" {% if tag == t %}selected{% endif %} data-t>{{ t }}</option>{% endfor %}
     </select>
+    {% with date_from=date_from, date_to=date_to %}{% include '_period.html' %}{% endwith %}
+    {% if year or month or tag or date_from or date_to %}<a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
   </form>
 </div>
 
@@ -34,40 +36,29 @@
 </div>
 {% endif %}
 
-<!-- STAT CARDS -->
-<div class="stats-row">
-  <div class="stat-card">
-    <div class="stat-accent" style="background:#2d9e65"></div>
-    <div class="stat-label" data-t>Total Reports</div>
-    <div class="stat-value">{{ stats.total }}</div>
-    <div class="stat-sub" style="color:#1a7a4a">{{ stats.this_month }} <span data-t>this month</span></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-accent" style="background:#e67e00"></div>
-    <div class="stat-label" data-t>Pending</div>
-    <div class="stat-value">{{ stats.pending }}</div>
-    <div class="stat-sub">
-      {% if can_approve %}
-        <a href="{{ url_for('approvals') }}" style="color:var(--amber)" data-t>⚠ Needs review</a>
-      {% elif session.get('mode') == 'admin' %}
-        {% if stats.returned %}<a href="{{ url_for('approvals') }}" style="color:var(--blue)">{{ stats.returned }} <span data-t>returned to you</span></a>{% else %}<span style="color:var(--muted)" data-t>Waiting for approval</span>{% endif %}
-      {% else %}
-        <span style="color:var(--muted)" data-t>Login to review</span>
-      {% endif %}
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-accent" style="background:#2d9e65"></div>
-    <div class="stat-label" data-t>Approved</div>
-    <div class="stat-value">{{ stats.approved }}</div>
-    <div class="stat-sub" style="color:#1a7a4a">{{ stats.approval_rate }}% <span data-t>approval rate</span></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-accent" style="background:#1a5fa8"></div>
-    <div class="stat-label" data-t>Active Districts</div>
-    <div class="stat-value">{{ stats.active_districts }}</div>
-    <div class="stat-sub">{{ stats.reporting_districts }} <span data-t>reported this month</span></div>
-  </div>
+<!-- STAT CARDS: compact, one short line each (client review 18.11.2026) -->
+{% set q = {'year': year or '', 'month': month or '', 'tag': tag, 'date_from': date_from, 'date_to': date_to} %}
+<div class="kpi-row">
+  <a class="kpi" href="{{ url_for('reports', **q) }}" style="--kpi:#2d9e65">
+    <span class="kpi-value">{{ stats.total }}</span><span class="kpi-label" data-t>Total Reports</span>
+  </a>
+  <a class="kpi" href="{{ url_for('approvals') if session.get('mode') == 'admin' else url_for('reports', **q) }}" style="--kpi:#e67e00">
+    <span class="kpi-value">{{ stats.pending }}</span><span class="kpi-label" data-t>Pending</span>
+    {% if can_approve and stats.pending %}<span class="kpi-note" data-t>Needs review</span>
+    {% elif role == C.BACK_OFFICE and stats.returned %}<span class="kpi-note">{{ stats.returned }} <span data-t>returned to you</span></span>{% endif %}
+  </a>
+  <a class="kpi" href="{{ url_for('reports', status='Approved', **q) }}" style="--kpi:#1a7a4a">
+    <span class="kpi-value">{{ stats.approved }}</span><span class="kpi-label" data-t>Approved</span>
+  </a>
+  {% if session.get('mode') == 'admin' %}
+  <a class="kpi" href="{{ url_for('rejected_reports', year=year or '', date_from=date_from, date_to=date_to) }}" style="--kpi:#c0392b">
+    <span class="kpi-value">{{ stats.rejected }}</span><span class="kpi-label" data-t>Rejected</span>
+    <span class="kpi-note" data-t>Month-wise list →</span>
+  </a>
+  {% endif %}
+  <a class="kpi" href="{{ url_for('reports_dashboard', year=year or '', date_from=date_from, date_to=date_to) if session.get('mode') == 'admin' else url_for('reports', **q) }}" style="--kpi:#1a5fa8">
+    <span class="kpi-value">{{ stats.reporting_districts }}<small>/{{ stats.active_districts }}</small></span><span class="kpi-label" data-t>Districts</span>
+  </a>
 </div>
 
 <!-- CHARTS (values are printed on the charts) -->
@@ -116,7 +107,7 @@
       {% for r in pending %}
       <tr class="clickable" onclick="window.location='{{ url_for('report_detail', report_id=r.id) }}'">
         <td><strong>#{{ r.id }}</strong></td>
-        <td data-t>{{ r.district }}</td>
+        <td>{{ r|districts }}</td>
         <td data-t>{{ r.activity }}</td>
         <td><span class="pill pill-{{ r.rtype }}" data-t>{{ C.REPORT_TYPE_SHORT[r.rtype] }}</span></td>
         <td>{{ r.period }}</td>

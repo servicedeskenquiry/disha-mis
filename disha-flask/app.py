@@ -25,6 +25,7 @@ import exports  # noqa: E402
 import report_doc  # noqa: E402
 import store  # noqa: E402
 import tags as T  # noqa: E402
+import translate as TR  # noqa: E402
 from store import StoreError  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -156,14 +157,16 @@ def can_view(report):
     if is_admin():
         return True
     if role() == C.APPROVER:
+        # A report of several districts: any one of them is enough
         districts = session.get("districts") or []
-        return not districts or report.get("district") in districts
+        return not districts or bool(set(A.districts_of(report)) & set(districts))
     if role() == C.BACK_OFFICE:
         return is_own(report) or settings().get("backoffice_see_all", False)
     if is_guest():
         s = settings()
         return (report.get("status") == "Approved" and not report.get("guest_hidden")
-                and (not s["guest_districts"] or report.get("district") in s["guest_districts"])
+                and (not s["guest_districts"]
+                     or bool(set(A.districts_of(report)) & set(s["guest_districts"])))
                 and (not s["guest_report_types"] or report.get("rtype") in s["guest_report_types"]))
     return False
 
@@ -306,6 +309,8 @@ def inject_globals():
         "insecure_db": store.INSECURE_KEY,
         "fy_label": A.fy_label,
         "today": date.today(),
+        "districts_of": A.districts_of,
+        "translate_on": TR.ENABLED,
     }
 
 
@@ -327,6 +332,14 @@ def file_url(f):
 
 
 app.jinja_env.globals["file_url"] = file_url
+
+
+@app.template_filter("districts")
+def fmt_districts(report):
+    """Every district of a report, each one translatable (data-t)."""
+    from markupsafe import Markup, escape
+    return Markup(", ").join(Markup('<span data-t>%s</span>') % escape(d)
+                             for d in A.districts_of(report))
 
 
 # ─────────────────────────────────────────────
@@ -392,16 +405,20 @@ def dashboard():
     year = request.args.get("year", type=int)     # calendar year; empty = all years
     month = request.args.get("month", type=int)   # 1–12; empty = all months
     month = month if month and 1 <= month <= 12 else None
+    period = A.read_filters(request.args)          # custom From–To period
+    start, end = A.date_range_of(period)
     all_r = load_reports()
-    reports = A.filter_reports(all_r, tag=tag or None, year=year, month=month)
-    stats = A.dashboard(reports, year=year)
+    reports = A.filter_reports(all_r, tag=tag or None, year=year, month=month,
+                               date_from=period.get("date_from"), date_to=period.get("date_to"))
+    stats = A.dashboard(reports, year=year, start=start, end=end)
     if role() == C.BACK_OFFICE:
         # Back Office: own reports that need an answer first
         pending = [r for r in reports if is_own(r) and r.get("status") in C.RETURNED_STATUSES][:8]
     else:
         pending = [r for r in reports if r.get("status") in C.REVIEW_STATUSES][:8]
     return render_template("dashboard.html", stats=stats, pending=pending, tag=tag,
-                           year=year, month=month, years=A.available_years(all_r))
+                           year=year, month=month, years=A.available_years(all_r),
+                           date_from=period.get("date_from", ""), date_to=period.get("date_to", ""))
 
 
 # ─────────────────────────────────────────────
@@ -413,7 +430,7 @@ def archive_files(reports):
     for r in reports:
         for i, f in enumerate(r.get("attachments") or []):
             out.append({"ref": f"{r['id']}|{i}", "report_id": r["id"], "name": f.get("name"),
-                        "category": f.get("category"), "district": r.get("district"),
+                        "category": f.get("category"), "district": A.districts_text(r),
                         "period": r.get("period")})
     return out
 
@@ -426,30 +443,33 @@ def period_from_form(rtype, form):
             dd = date.fromisoformat(d)
         except ValueError:
             return None, None, "Please enter the date of the activity."
-        return dd.strftime("%d %b %Y"), {"activity_date": d, "fy": A.fy_of(dd),
-                                         "month": dd.month}, None
+        return dd.strftime("%d %b %Y"), {"activity_date": d, "fy": dd.year,
+                                         "month": dd.month, "year_basis": C.CALENDAR}, None
+    # Calendar year (January–December): `fy` holds the year
     try:
-        fy = int(form.get("fy", ""))
+        year = int(form.get("fy", ""))
     except ValueError:
         return None, None, "Please select the period."
+    cal = {"fy": year, "year_basis": C.CALENDAR}
     if rtype == "monthly":
         try:
             m = int(form.get("month", ""))
         except ValueError:
             return None, None, "Please select the month."
-        year = fy if m >= 4 else fy + 1
-        return f"{C.MONTHS[m - 1]} {year}", {"fy": fy, "month": m}, None
+        if not 1 <= m <= 12:
+            return None, None, "Please select the month."
+        return f"{C.MONTHS[m - 1]} {year}", {**cal, "month": m}, None
     if rtype == "quarterly":
         q = int(form.get("quarter") or 0)
         if not 1 <= q <= 4:
             return None, None, "Please select the quarter."
-        return f"{C.QUARTERS[q - 1]} {A.fy_label(fy)}", {"fy": fy, "quarter": q}, None
+        return f"{C.QUARTERS[q - 1]} {year}", {**cal, "quarter": q}, None
     if rtype == "halfyearly":
         h = int(form.get("half") or 0)
         if h not in (1, 2):
             return None, None, "Please select the half-year."
-        return f"{C.HALVES[h - 1]} {A.fy_label(fy)}", {"fy": fy, "half": h}, None
-    return A.fy_label(fy), {"fy": fy}, None
+        return f"{C.HALVES[h - 1]} {year}", {**cal, "half": h}, None
+    return f"January–December {year}", cal, None
 
 
 def parse_report_form(f, files, reports, existing=None):
@@ -461,11 +481,14 @@ def parse_report_form(f, files, reports, existing=None):
     if rtype not in C.REPORT_TYPE_KEYS:
         abort(400)
     allowed_districts = C.DISTRICTS if rtype == "daily" else C.PERIODIC_DISTRICTS
-    district = f.get("district", "")
+    # One or more districts (client review 18.11.2026), in list order
+    ticked = set(f.getlist("districts")) | ({f.get("district")} if f.get("district") else set())
+    districts = [d for d in allowed_districts if d in ticked]
+    district = districts[0] if districts else ""
     activity = f.get("activity", "")
     errors = []
-    if district not in allowed_districts:
-        errors.append("Please select the Active District.")
+    if not districts:
+        errors.append("Please select the District.")
     if activity not in C.ACTIVITY_FIELDS or (rtype == "daily" and activity == C.CONSOLIDATED):
         errors.append("Please select the Activity Type.")
     period, extra, err = period_from_form(rtype, f)
@@ -500,7 +523,7 @@ def parse_report_form(f, files, reports, existing=None):
     if source not in C.SOURCE_CHANNELS:
         errors.append("Please select where the information came from (Source).")
     place = {k: " ".join(f.get(k, "").split())[:120] for k in ("block", "gp", "village")}
-    if rtype == "daily" and district != C.HEAD_OFFICE and not place["block"]:
+    if rtype == "daily" and len(districts) == 1 and not place["block"]:
         errors.append("Please enter the Block.")
     details = {fd["key"]: f.get(f"d_{fd['key']}", "").strip()
                for fd in C.ACTIVITY_FIELDS.get(activity, [])
@@ -535,7 +558,7 @@ def parse_report_form(f, files, reports, existing=None):
             errors.append(f"File type not allowed: {fs.filename}")
 
     fields = {
-        "rtype": rtype, "district": district, "activity": activity,
+        "rtype": rtype, "district": district, "districts": districts, "activity": activity,
         "period": period, "location": f.get("location", "").strip(),
         "participants": participants, "participants_total": participants.get("total", 0),
         "tags": T.issues_from_paths(tag_paths), "tag_paths": tag_paths,
@@ -592,22 +615,26 @@ def place_suggestions():
     suggestion lists. Uses every report so that spellings stay consistent."""
     out = {}
     for r in all_reports():
-        d = out.setdefault(r.get("district") or "", {"block": set(), "gp": set(), "village": set()})
-        for k in ("block", "gp", "village"):
-            if r.get(k):
-                d[k].add(r[k])
+        for dist in A.districts_of(r) or [""]:
+            d = out.setdefault(dist, {"block": set(), "gp": set(), "village": set()})
+            for k in ("block", "gp", "village"):
+                if r.get(k):
+                    d[k].add(r[k])
     return {d: {k: sorted(v, key=str.lower) for k, v in lv.items()} for d, lv in out.items()}
 
 
 def find_duplicates(fields, exclude_id=None):
-    """Reports that look like the same entry: same report type, district,
-    activity and date/period (and village, when both have one)."""
+    """Reports that look like the same entry: same report type, activity and
+    date/period, a district in common (and village, when both have one)."""
     out = []
+    wanted = set(A.districts_of(fields))
     for r in all_reports():
         if r["id"] == exclude_id:
             continue
         if any((r.get(k) or "") != (fields.get(k) or "")
-               for k in ("rtype", "district", "activity", "period")):
+               for k in ("rtype", "activity", "period")):
+            continue
+        if not wanted & set(A.districts_of(r)):
             continue
         v1, v2 = (r.get("village") or "").lower(), (fields.get("village") or "").lower()
         if v1 and v2 and v1 != v2:
@@ -617,15 +644,17 @@ def find_duplicates(fields, exclude_id=None):
 
 
 def duplicate_summary(dups):
-    return [{"id": r["id"], "district": r.get("district"), "activity": r.get("activity"),
+    return [{"id": r["id"], "district": A.districts_text(r), "activity": r.get("activity"),
              "period": r.get("period"), "village": r.get("village") or "",
              "submitted_by": r.get("submitted_by") or "",
              "status": C.STATUS_LABEL.get(r.get("status"), r.get("status"))} for r in dups[:10]]
 
 
 def form_context(reports, **extra):
-    return dict(archive=archive_files(reports), fys=A.available_fys(reports),
-                current_fy=A.current_fy(), places=place_suggestions(), **extra)
+    this_year = date.today().year
+    years = sorted(set(A.available_years(reports)) | {this_year - 1, this_year}, reverse=True)
+    return dict(archive=archive_files(reports), years=years, this_year=this_year,
+                places=place_suggestions(), **extra)
 
 
 @app.route("/submit", methods=["GET", "POST"])
@@ -663,7 +692,7 @@ def submit():
     return redirect(url_for("reports", rtype=fields["rtype"]))
 
 
-TRACKED_FIELDS = ["district", "block", "gp", "village", "source_channel", "activity",
+TRACKED_FIELDS = ["districts", "block", "gp", "village", "source_channel", "activity",
                   "period", "location", "participants", "tag_paths",
                   "details", "description", "remarks", "submitted_by", "attachments",
                   "archive_refs"]
@@ -686,7 +715,17 @@ def report_edit(report_id):
         return redirect(url_for("report_detail", report_id=report_id))
     reports = load_reports()
     if request.method == "GET":
-        return render_template("submit.html", report=r, **form_context(reports, preset=r["rtype"]))
+        form_r = dict(r)
+        if r["rtype"] != "daily" and not A.is_calendar(r):
+            # Entered with the April–March year: offer the calendar period
+            # that starts in the same month; saving moves it to the calendar year
+            rng = A.period_range(r)
+            if rng:
+                s0 = rng[0]
+                form_r.update(fy=s0.year, month=s0.month, quarter=(s0.month - 1) // 3 + 1,
+                              half=(s0.month - 1) // 6 + 1, old_fy_period=r.get("period"))
+        return render_template("submit.html", report=form_r,
+                               **form_context(reports, preset=r["rtype"]))
 
     fields, uploads, errors = parse_report_form(request.form, request.files, reports, existing=r)
     if errors:
@@ -694,7 +733,7 @@ def report_edit(report_id):
             flash(e, "error")
         return redirect(url_for("report_edit", report_id=report_id))
     moved = any((fields.get(k) or "") != (r.get(k) or "")
-                for k in ("rtype", "district", "activity", "period", "village"))
+                for k in ("rtype", "districts", "activity", "period", "village"))
     dups = find_duplicates(fields, exclude_id=report_id) if moved else []
     if dups and request.form.get("confirm_duplicate") != "1":
         flash("After this change the report looks like one already entered: "
@@ -761,15 +800,33 @@ def reports_dashboard():
     month = request.args.get("month", type=int)
     month = month if month and 1 <= month <= 12 else None
     district = filters.get("district", "")
+    start, end = A.date_range_of(filters)
     in_month = A.filter_reports(base, month=month) if month else base
+    in_period = A.filter_reports(in_month, date_from=filters.get("date_from"),
+                                 date_to=filters.get("date_to"))
     return render_template(
         "reports_dashboard.html",
         filters=filters, year=year, month=month, district=district,
         years=A.available_years(all_r),
-        overview=A.submission_overview(base, year, month),
-        progress=A.district_progress(in_month, district, year),
-        matrix=A.district_matrix(in_month, year),
+        overview=A.submission_overview(base, year, month, start, end),
+        progress=A.district_progress(in_period, district, year, start, end),
+        matrix=A.district_matrix(in_period, year),
     )
+
+
+@app.route("/reports/rejected")
+@staff_required
+def rejected_reports():
+    """Month-wise list of rejected reports, for follow-up and corrections."""
+    period = A.read_filters(request.args)
+    start, end = A.date_range_of(period)
+    ever = request.args.get("view") == "all"
+    reports = load_reports()
+    if period.get("district"):
+        reports = [r for r in reports if A.in_district(r, period["district"])]
+    data = A.rejected_by_month(reports, ever=ever, year=period.get("year"), start=start, end=end)
+    return render_template("rejected.html", data=data, ever=ever, filters=period,
+                           years=A.available_years(reports))
 
 
 @app.route("/reports/<int:report_id>")
@@ -818,10 +875,13 @@ def issue_view():
             s = next((s for s in tree_issue["subjects"] if s["name"] == parts[1]), None)
             subjects = [(path + T.SEP + sub, sub) for sub in (s["subs"] if s else [])]
     reports = load_reports()
-    fy = request.args.get("fy", "")
-    data = A.issue_detail(reports, path, subjects, fy=fy)
+    period = A.read_filters(request.args)     # calendar year and / or From–To
+    year = period.get("year", "")
+    start, end = A.date_range_of(period)
+    data = A.issue_detail(reports, path, subjects, year=year, start=start, end=end)
     return render_template("issue_view.html", path=path, crumbs=path.split(T.SEP), data=data,
-                           fy=fy, fys=A.available_fys(reports))
+                           year=year, years=A.available_years(reports),
+                           date_from=period.get("date_from", ""), date_to=period.get("date_to", ""))
 
 
 @app.route("/reports/<int:report_id>/comment", methods=["POST"])
@@ -1033,6 +1093,9 @@ def export_file(fmt):
             parts.append(A.fy_label(int(filters["fy"])))
         if filters.get("month"):
             parts.append(C.MONTHS[int(filters["month"]) - 1])
+        if filters.get("date_from") or filters.get("date_to"):
+            fmt_d = lambda v: A.parse_day(v).strftime("%d %b %Y") if v else "…"   # noqa: E731
+            parts.append(f"{fmt_d(filters.get('date_from'))} – {fmt_d(filters.get('date_to'))}")
         if filters.get("tag"):
             parts.append(f"Tag: {filters['tag']}")
         if filters.get("subject"):
@@ -1485,7 +1548,7 @@ def media():
     reports = load_reports()
     items, blocks, seen = [], set(), set()
     for r in reports:
-        if r.get("block") and (not district or r.get("district") == district):
+        if r.get("block") and (not district or A.in_district(r, district)):
             blocks.add(r["block"])
         day = A.sort_date(r)
         day_s = day.isoformat() if day and day != date.min else ""
@@ -1493,7 +1556,7 @@ def media():
             kind = media_kind(f)
             if not kind or (want and kind != want) or f.get("path") in seen:
                 continue
-            if district and r.get("district") != district:
+            if district and not A.in_district(r, district):
                 continue
             if block and (r.get("block") or "").lower() != block.lower():
                 continue
@@ -1772,6 +1835,48 @@ def api_reports():
     return jsonify(A.filter_reports(load_reports(), **A.read_filters(request.args)))
 
 
+@app.route("/api/reports/<int:report_id>/translate")
+@login_required
+def api_translate(report_id):
+    """The report's free text in the language the user picked (client review
+    18.11.2026). Translated once per language and saved on the report."""
+    lang = request.args.get("lang", "")
+    if lang not in TR.LANGS:
+        return jsonify({"ok": False, "error": "Unknown language."}), 400
+    if not TR.ENABLED:
+        return jsonify({"ok": False, "off": True})
+    try:
+        r = store.get_report(report_id)
+    except StoreError:
+        return jsonify({"ok": False, "error": "Could not read the report."})
+    if not r or not can_view(r):
+        return jsonify({"ok": False, "error": "Not found."}), 404
+    texts = TR.report_texts(r, C.ACTIVITY_FIELDS.get(r.get("activity"), []))
+    if not texts:
+        return jsonify({"ok": True, "same": True, "fields": {}})
+    stamp = TR.fingerprint(texts)
+    saved = dict(r.get("translations") or {})
+    hit = saved.get(lang)
+    if not (isinstance(hit, dict) and hit.get("hash") == stamp):
+        try:
+            fields, source = TR.translate(texts, lang)
+        except TR.TranslateError as e:
+            return jsonify({"ok": False, "error": str(e)})
+        hit = {"hash": stamp, "fields": fields, "source": source, "at": store.now_iso()}
+        # Keep only translations of the current text
+        saved = {k: v for k, v in saved.items()
+                 if isinstance(v, dict) and v.get("hash") == stamp}
+        saved[lang] = hit
+        try:
+            store.save_translations(report_id, saved)
+        except StoreError:
+            pass   # still show it; it is translated again next time
+    same = hit.get("source") == lang
+    return jsonify({"ok": True, "same": same, "source": hit.get("source", ""),
+                    "source_name": TR.LANGS.get(hit.get("source"), hit.get("source", "")),
+                    "fields": hit.get("fields", {})})
+
+
 @app.route("/api/updates")
 @login_required
 def api_updates():
@@ -1800,7 +1905,8 @@ def api_check_duplicates():
     period, _extra, err = period_from_form(rtype, f)
     if err:
         return jsonify([])
-    fields = {"rtype": rtype, "district": f.get("district", ""), "activity": f.get("activity", ""),
+    fields = {"rtype": rtype, "districts": f.getlist("districts") or [f.get("district", "")],
+              "activity": f.get("activity", ""),
               "period": period, "village": " ".join(f.get("village", "").split())}
     exclude = f.get("report_id", type=int)
     return jsonify(duplicate_summary(find_duplicates(fields, exclude_id=exclude)))

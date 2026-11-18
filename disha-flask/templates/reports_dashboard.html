@@ -27,8 +27,10 @@
     <option value="" data-t>All tags</option>
     {% for t in issue_tags %}<option value="{{ t }}" {% if filters.get('tag') == t %}selected{% endif %} data-t>{{ t }}</option>{% endfor %}
   </select>
+  {% with date_from=filters.get('date_from'), date_to=filters.get('date_to') %}{% include '_period.html' %}{% endwith %}
+  {% if filters or year or month %}<a href="{{ url_for('reports_dashboard') }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
 </form>
-{% set period_label %}{% if year %}{{ year }}{% else %}<span data-t>All years</span>{% endif %}{% if month %} · <span data-t>{{ C.MONTHS[month-1] }}</span>{% endif %}{% endset %}
+{% set period_label %}{% if filters.get('date_from') or filters.get('date_to') %}{{ filters.date_from|dt if filters.get('date_from') else '…' }} – {{ filters.date_to|dt if filters.get('date_to') else '…' }}{% elif year %}{{ year }}{% else %}<span data-t>All years</span>{% endif %}{% if month %} · <span data-t>{{ C.MONTHS[month-1] }}</span>{% endif %}{% endset %}
 
 <!-- REPORT SUBMISSION OVERVIEW -->
 <div class="card">
@@ -88,7 +90,7 @@
     <thead><tr><th data-t>District</th>{% for a in C.ACTIVITY_NAMES %}<th class="tc" data-t>{{ C.ACTIVITY_SHORT[a] }}</th>{% endfor %}<th class="tc" data-t>Total</th></tr></thead>
     <tbody>
       {% for row in matrix.rows %}
-      <tr class="clickable {% if row.district == district %}selected{% endif %}" onclick="location='{{ url_for('reports_dashboard', district=row.district, year=year or '', month=month or '', tag=filters.get('tag', '')) }}'">
+      <tr class="clickable {% if row.district == district %}selected{% endif %}" onclick="location='{{ url_for('reports_dashboard', district=row.district, year=year or '', month=month or '', tag=filters.get('tag', ''), date_from=filters.get('date_from', ''), date_to=filters.get('date_to', '')) }}'">
         <td data-t>{{ row.district }}</td>
         {% for n in row.counts %}<td class="tc">{{ n or '·' }}</td>{% endfor %}
         <td class="tc"><strong>{{ row.total }}</strong></td>

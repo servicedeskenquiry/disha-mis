@@ -49,13 +49,13 @@
   <div class="form-head">
     <div>
       <div style="font-size:15px;font-weight:600">#{{ report.id }} — <span data-t>{{ report.activity }}</span></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:2px"><span data-t>{{ report.district }}</span> · {{ report.period }}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">{{ report|districts }} · {{ report.period }}</div>
     </div>
     <span class="pill pill-{{ report.status|lower }}" data-t>{{ C.STATUS_LABEL[report.status] }}</span>
   </div>
 
   <div class="detail-meta">
-    <div class="meta-item"><div class="meta-label" data-t>Active District</div><div class="meta-value" data-t>{{ report.district }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>{{ 'Districts' if report.districts|length > 1 else 'District' }}</div><div class="meta-value">{{ report|districts }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>Type</div><div class="meta-value" data-t>{{ C.REPORT_TYPE_LABEL[report.rtype] }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>{{ 'Date' if report.rtype == 'daily' else 'Period' }}</div><div class="meta-value">{{ report.period }}</div></div>
     {% if report.block or report.gp or report.village %}
@@ -63,7 +63,7 @@
     <div class="meta-item"><div class="meta-label" data-t>Gram Panchayat (GP)</div><div class="meta-value">{{ report.gp or '—' }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>Village</div><div class="meta-value">{{ report.village or '—' }}</div></div>
     {% endif %}
-    <div class="meta-item"><div class="meta-label" data-t>Venue</div><div class="meta-value">{{ report.location or '—' }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Venue</div><div class="meta-value" {% if report.location %}data-rt="location"{% endif %}>{{ report.location or '—' }}</div></div>
     {% if report.source_channel %}<div class="meta-item"><div class="meta-label" data-t>Source</div><div class="meta-value" data-t>{{ report.source_channel }}</div></div>{% endif %}
     <div class="meta-item"><div class="meta-label" data-t>Submitted by</div><div class="meta-value">{{ report.submitted_by }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>Submitted</div><div class="meta-value">{{ report.created_at|dt }}</div></div>
@@ -93,16 +93,22 @@
   <div class="sec-div"><span data-t>Activity format</span>: <span data-t>{{ report.activity }}</span></div>
   <div class="detail-meta">
     {% for fd in fields if report.details.get(fd.key) %}
-    <div class="meta-item {% if fd.type == 'textarea' %}wide{% endif %}"><div class="meta-label" data-t>{{ fd.label }}</div><div class="meta-value">{{ report.details[fd.key] }}</div></div>
+    <div class="meta-item {% if fd.type == 'textarea' %}wide{% endif %}"><div class="meta-label" data-t>{{ fd.label }}</div><div class="meta-value" {% if fd.type in ('text', 'textarea') %}data-rt="d_{{ fd.key }}"{% elif fd.type == 'select' %}data-t{% endif %}>{{ report.details[fd.key] }}</div></div>
     {% endfor %}
   </div>
   {% endif %}
 
   <div class="sec-div" data-t>Description</div>
-  <div class="prose">{{ report.description }}</div>
+  {% if translate_on %}
+  <div class="rt-bar" id="rt-bar" hidden data-url="{{ url_for('api_translate', report_id=report.id) }}">
+    <span>🌐 <span id="rt-msg"></span></span>
+    <button type="button" class="link-btn" id="rt-toggle" onclick="toggleOriginal()"></button>
+  </div>
+  {% endif %}
+  <div class="prose" data-rt="description">{{ report.description }}</div>
   {% if report.remarks %}
   <div class="sec-div" data-t>Remarks</div>
-  <div class="prose">{{ report.remarks }}</div>
+  <div class="prose" data-rt="remarks">{{ report.remarks }}</div>
   {% endif %}
 
   {% if (report.attachments or report.archive_refs) and show_files %}
@@ -125,13 +131,13 @@
 {% if report.rtype == 'daily' and part_of %}
 <div class="card part-of">
   <div class="card-title" data-t>🔗 Included in these periodic reports</div>
-  {% for p in part_of %}<a class="tag" href="{{ url_for('report_detail', report_id=p.id) }}"><span data-t>{{ C.REPORT_TYPE_SHORT[p.rtype] }}</span> · {{ p.period }}{% if p.district != report.district %} · <span data-t>{{ p.district }}</span>{% endif %} · #{{ p.id }}</a>{% endfor %}
+  {% for p in part_of %}<a class="tag" href="{{ url_for('report_detail', report_id=p.id) }}"><span data-t>{{ C.REPORT_TYPE_SHORT[p.rtype] }}</span> · {{ p.period }}{% if districts_of(p) != districts_of(report) %} · {{ p|districts }}{% endif %} · #{{ p.id }}</a>{% endfor %}
 </div>
 {% elif report.rtype != 'daily' %}
 <div class="card">
   <div class="card-title">
     <span data-t>🔗 Daily reports in this period</span>
-    <small class="muted">{{ report.period }} · <span data-t>{{ 'all districts' if report.district == C.HEAD_OFFICE else report.district }}</span></small>
+    <small class="muted">{{ report.period }} · {% if C.HEAD_OFFICE in report.districts %}<span data-t>all districts</span>{% else %}{{ report|districts }}{% endif %}</small>
   </div>
   {% if linked %}
   <div class="linked-stats mini-stats">
@@ -149,7 +155,7 @@
     <summary><span data-t>Show the daily reports</span> ({{ linked|length }})</summary>
     <ul class="link-list" style="margin-top:6px">
       {% for d in linked %}
-      <li><a href="{{ url_for('report_detail', report_id=d.id) }}">#{{ d.id }}</a> · {{ d.period }} · <span data-t>{{ d.activity }}</span>{% if report.district == C.HEAD_OFFICE %} · <span data-t>{{ d.district }}</span>{% endif %}{% if d.village %} · {{ d.village }}{% endif %} · <span class="pill pill-{{ d.status|lower }}" data-t>{{ C.STATUS_LABEL.get(d.status, d.status) }}</span></li>
+      <li><a href="{{ url_for('report_detail', report_id=d.id) }}">#{{ d.id }}</a> · {{ d.period }} · <span data-t>{{ d.activity }}</span>{% if C.HEAD_OFFICE in report.districts or report.districts|length > 1 %} · {{ d|districts }}{% endif %}{% if d.village %} · {{ d.village }}{% endif %} · <span class="pill pill-{{ d.status|lower }}" data-t>{{ C.STATUS_LABEL.get(d.status, d.status) }}</span></li>
       {% endfor %}
     </ul>
   </details>
@@ -166,7 +172,7 @@
   {% for c in report.comments %}
   <div class="comment {% if c.kind %}kind-{{ c.kind }}{% endif %}">
     <div class="comment-meta"><strong>{{ c.by }}</strong>{% if c.role %} · <span data-t>{{ c.role }}</span>{% endif %} · {{ c.at|dt(true) }}{% if c.kind %}<span class="comment-kind" data-t>{{ kind_label[c.kind] }}</span>{% endif %}</div>
-    <div>{{ c.text }}</div>
+    <div data-rt="c{{ loop.index0 }}">{{ c.text }}</div>
   </div>
   {% else %}
   <div class="empty" style="padding:6px 0 12px" data-t>No comments yet.</div>

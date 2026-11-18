@@ -455,3 +455,41 @@ table.compact td{padding:6px 10px;font-size:13px}
 .reset-card .fg2 > label{display:flex;gap:6px;align-items:center}
 .reset-card .fg2 > label.plain{text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)}
 .reset-locked{background:var(--gray-bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-weight:600;margin-top:10px}
+
+/* ── Client review 18.11.2026 ── */
+/* Compact dashboard figures: one small tile each, clickable */
+.kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+.kpi{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;background:var(--card);border:1px solid var(--border);border-left:4px solid var(--kpi,var(--green-mid));border-radius:8px;padding:8px 12px;color:var(--text);text-decoration:none;min-width:0}
+.kpi:hover{background:var(--gray-bg)}
+.kpi-value{font-size:20px;font-weight:700;line-height:1.1;color:var(--kpi,var(--text))}
+.kpi-value small{font-size:12px;font-weight:600;color:var(--muted)}
+.kpi-label{font-size:12px;font-weight:600;color:var(--text)}
+.kpi-note{flex-basis:100%;font-size:11px;color:var(--kpi,var(--muted))}
+@media(max-width:600px){.kpi-row{grid-template-columns:repeat(2,1fr)}.kpi-value{font-size:18px}}
+
+/* From – To period picker */
+.period-pick{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.period-pick label{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase}
+.period-pick input[type=date]{width:auto;min-width:0}
+
+/* District box on the report form: tick one or several */
+.multi-pick{position:relative}
+.multi-pick summary{list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:9px 30px 9px 11px;font-size:13px;background:#fff;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.multi-pick summary::-webkit-details-marker{display:none}
+.multi-pick summary::after{content:'▾';position:absolute;right:11px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.multi-pick.mp-empty summary{color:var(--muted)}
+.multi-pick[open] summary{border-color:var(--green-mid);box-shadow:0 0 0 3px rgba(45,158,101,.1)}
+.mp-list{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:8px 10px;max-height:320px;overflow:auto}
+.mp-list label{display:flex;align-items:center;gap:8px;padding:5px 2px;font-size:13px;font-weight:400;cursor:pointer;margin:0;text-transform:none;letter-spacing:normal;color:var(--text)}
+.mp-list label[hidden]{display:none}
+.mp-list input{width:auto;margin:0;padding:0;flex:none}
+
+/* Rejected reports by month */
+.month-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.month-chips .tag{text-decoration:none}
+.reason-cell{max-width:320px;white-space:normal;font-size:12px}
+
+/* Automatic translation of report text */
+.rt-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--blue-bg);color:var(--blue);border-radius:7px;padding:6px 10px;font-size:12px;margin-bottom:8px}
+.rt-bar[hidden]{display:none}
+.link-btn{background:none;border:none;padding:0;color:var(--blue);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}

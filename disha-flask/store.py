@@ -125,6 +125,16 @@ def _normalise(r):
         if r.get(k) is None:
             r[k] = []
     r["participants_total"] = r.get("participants_total") or 0
+    # A report may cover several districts (client review 18.11.2026);
+    # `district` stays the first one so older code and exports keep working
+    ds = [d for d in (r.get("districts") or []) if d]
+    if not ds and r.get("district"):
+        ds = [r["district"]]
+    r["districts"] = ds
+    r["district"] = ds[0] if ds else (r.get("district") or "")
+    r["activity"] = C.RENAMED_ACTIVITIES.get(r.get("activity"), r.get("activity"))
+    if r.get("translations") is None:
+        r["translations"] = {}
     return r
 
 
@@ -201,6 +211,23 @@ def update_report(report_id, changes):
             r.update(changes)
             return
     raise StoreError("Report not found")
+
+
+def save_translations(report_id, translations):
+    """Store a report's saved translations. Does not change `updated_at`,
+    so reading a report in another language is not shown as a new update."""
+    if supabase:
+        try:
+            supabase.table("reports").update({"translations": translations}) \
+                .eq("id", report_id).execute()
+            return
+        except Exception as e:
+            log.exception("Saving translations failed")
+            raise StoreError(f"Could not save the translation: {e}")
+    for r in _REPORTS:
+        if r["id"] == report_id:
+            r["translations"] = translations
+            return
 
 
 # ─────────────────────────────────────────────

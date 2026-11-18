@@ -27,7 +27,7 @@
       <div class="queue-meta">
         <span class="pill pill-{{ r.rtype }}" data-t>{{ C.REPORT_TYPE_SHORT[r.rtype] }}</span>
         <span class="pill pill-{{ r.status|lower }}" data-t>{{ C.STATUS_LABEL[r.status] }}</span>
-        <span data-t>{{ r.district }}</span> · {{ r.period }} · {{ r.submitted_by }} · <span data-t>Submitted</span> {{ r.created_at|dt }}
+        {{ r|districts }} · {{ r.period }} · {{ r.submitted_by }} · <span data-t>Submitted</span> {{ r.created_at|dt }}
         {% if r.participants_total %} · {{ r.participants_total }} <span data-t>participants</span>{% endif %}
       </div>
       <div style="margin-top:4px">{% for t in r.tags %}<span class="tag" data-t>{{ t }}</span>{% endfor %}</div>

@@ -11,11 +11,14 @@
 CREATE TABLE IF NOT EXISTS reports (
     id                  BIGSERIAL PRIMARY KEY,
     rtype               TEXT NOT NULL CHECK (rtype IN ('daily','monthly','quarterly','halfyearly','annual')),
-    district            TEXT NOT NULL,           -- 15 active districts, or 'Head Office' for periodic reports
+    district            TEXT NOT NULL,           -- first district, or 'Head Office' for periodic reports
+    districts           TEXT[] DEFAULT '{}',     -- every district the report covers (Phase 8)
     activity            TEXT NOT NULL,
     activity_date       DATE,                    -- Daily Activity Report only
     period              TEXT NOT NULL,           -- display label, e.g. 'September 2026', '1st Quarter (Apr–Jun) FY 2026-27'
-    fy                  INTEGER,                 -- financial year start (2026 = FY 2026-27)
+    fy                  INTEGER,                 -- calendar year when year_basis = 'calendar'; else financial year start (2026 = FY 2026-27)
+    year_basis          TEXT,                    -- 'calendar' (Phase 8 and later); empty = April–March
+    translations        JSONB DEFAULT '{}'::jsonb,   -- saved automatic translations (Phase 8)
     month               INTEGER CHECK (month BETWEEN 1 AND 12),
     quarter             INTEGER CHECK (quarter BETWEEN 1 AND 4),
     half                INTEGER CHECK (half IN (1, 2)),

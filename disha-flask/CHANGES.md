@@ -1,3 +1,20 @@
+# Phase 8: client review "Comments and Suggestions on the MIS" (18.11.2026)
+
+Run `supabase_phase8.sql` in the Supabase SQL Editor **before** uploading this code (and `supabase_phase6.sql` first if Phase 6 was never installed).
+
+| Comment | What changed | Where |
+|---|---|---|
+| 1. Compact dashboard | Total / Pending / Approved / Rejected / Districts as small one-line tiles; each opens the matching list | `dashboard.html`, `.kpi` in `style.css` |
+| 1. Month-wise rejected reports | New page **Rejected Reports** (left menu and dashboard tile): grouped by the month of rejection, with reason, who rejected, and status now. "Still rejected" or "Every rejection (also corrected since)"; filter by district, year, From–To | `/reports/rejected`, `analytics.rejected_by_month` |
+| 1. "Conference" → "Organisational Meeting" | Activity type now "Block / District / State Organisational Meeting" (short "Organisational Meeting"); older reports renamed by the SQL and on reading | `config.ACTIVITY_TYPES`, `RENAMED_ACTIVITIES` |
+| 2. "Active District" → "District" | Form, report page, downloads, dashboard | templates, `report_doc.py` |
+| 2. Several districts on one report | District box with tick boxes. The report counts for each ticked district in filters, charts, tracker, linking, Approver and guest district limits, duplicate check and downloads. `district` keeps the first one | column `districts`, `analytics.districts_of` |
+| 2. Calendar year | Monthly, quarterly (Q1 = Jan–Mar), half-yearly (H1 = Jan–Jun) and annual (Jan–Dec) periods. The SQL moves older daily, monthly and quarterly reports to the calendar year exactly; older half-yearly and annual reports keep their April–March period (column `year_basis` empty) and show a note when edited | `period_from_form`, `analytics.period_range` |
+| 2. Coded issue tags | DISHA's 63 tags, e.g. "Identity Card (01)", replace the starting list (3 typos corrected: Fishing, Children, River). Admin can still add tags and subjects on Settings | `config.DEFAULT_ISSUE_TREE`, SQL step 5 |
+| 3. Report text follows the system language | Venue, description, remarks, activity-format text and comments are translated automatically into the chosen language, with "Show original". Each report is translated once per language and saved (column `translations`); edited reports are translated again. Needs `GOOGLE_TRANSLATE_API_KEY` (or `AZURE_TRANSLATOR_KEY` + `AZURE_TRANSLATOR_REGION`) in Render; without it, nothing changes | `translate.py`, `/api/reports/<id>/translate` |
+| 4. Custom time period | From / To dates plus quick choices (this month, last 3 / 6 months, this / last year, last 2 years) on the Dashboard, All Reports, Reports dashboard, Approval Queue, Export, Issue pages and Rejected Reports; downloads follow them. A report counts when its date or period falls at least partly inside the range | `_period.html`, `analytics.in_range` |
+| | Bengali and Hindi text for everything new, including the 63 tags (needs a native speaker's review) | `i18n_bn.js`, `i18n_hi.js` |
+
 # Phase 6: Super Admin, approver editing, calendar year, full reports, new sections (02.11.2026)
 
 Run `supabase_phase6.sql` in the Supabase SQL Editor **before** uploading this code.

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title_suffix %} – Rejected Reports{% endblock %}
+{% block topbar_title %}<span data-t>Rejected Reports</span>{% endblock %}
+
+{% block content %}
+<div class="page-sub"><a href="{{ url_for('dashboard') }}" data-t>← Dashboard</a></div>
+<div class="queue-tabs">
+  <a href="{{ url_for('rejected_reports', **dict(filters, view='')) }}" class="btn btn-sm {{ 'btn-secondary' if ever else 'btn-primary' }}" data-t>Still rejected</a>
+  <a href="{{ url_for('rejected_reports', **dict(filters, view='all')) }}" class="btn btn-sm {{ 'btn-primary' if ever else 'btn-secondary' }}" data-t>Every rejection (also corrected since)</a>
+</div>
+<div class="page-sub">
+  {{ data.total }} <span data-t>{{ 'rejections, by the month the report was rejected' if ever else 'reports are rejected and waiting for correction, by the month they were rejected' }}</span>
+</div>
+
+<form method="GET" class="filter-form">
+  {% if ever %}<input type="hidden" name="view" value="all">{% endif %}
+  <select name="district" aria-label="District">
+    <option value="" data-t>All districts</option>
+    {% for d in C.PERIODIC_DISTRICTS %}<option value="{{ d }}" {% if filters.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+  </select>
+  <select name="year" aria-label="Year">
+    <option value="" data-t>All years</option>
+    {% for y in years %}<option value="{{ y }}" {% if filters.get('year')|string == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
+  </select>
+  {% with date_from=filters.get('date_from'), date_to=filters.get('date_to'), no_apply=True %}{% include '_period.html' %}{% endwith %}
+  <button type="submit" class="btn btn-primary btn-sm" data-t>Filter</button>
+  {% if filters %}<a href="{{ url_for('rejected_reports', view='all' if ever else '') }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
+</form>
+
+{% if data.months %}
+<div class="month-chips">
+  {% for m in data.months %}<a href="#m{{ loop.index }}" class="tag"><span data-t>{{ C.MONTHS[m.month-1] if m.month else '—' }}</span> {{ m.year or '' }} · <strong>{{ m.rows|length }}</strong></a>{% endfor %}
+</div>
+{% endif %}
+
+{% for m in data.months %}
+<div class="card" id="m{{ loop.index }}">
+  <div class="card-title">
+    <span><span data-t>{{ C.MONTHS[m.month-1] if m.month else '—' }}</span> {{ m.year or '' }}</span>
+    <span class="muted">{{ m.rows|length }}</span>
+  </div>
+  <div class="table-scroll">
+  <table>
+    <thead><tr>
+      <th>#</th><th data-t>Rejected on</th><th data-t>District</th><th data-t>Activity</th><th data-t>Type</th>
+      <th data-t>Date / Period</th><th data-t>Reason</th><th data-t>Status now</th>
+    </tr></thead>
+    <tbody>
+      {% for row in m.rows %}{% set r = row.report %}
+      <tr class="clickable" onclick="window.location='{{ url_for('report_detail', report_id=r.id) }}'">
+        <td><strong>#{{ r.id }}</strong></td>
+        <td>{{ row.date.strftime('%d %b %Y') if row.date else '—' }}{% if row.by %}<br><small class="muted">{{ row.by }}</small>{% endif %}</td>
+        <td>{{ r|districts }}</td>
+        <td data-t>{{ r.activity }}</td>
+        <td><span class="pill pill-{{ r.rtype }}" data-t>{{ C.REPORT_TYPE_SHORT[r.rtype] }}</span></td>
+        <td>{{ r.period }}</td>
+        <td class="reason-cell">{{ row.reason or '—' }}</td>
+        <td><span class="pill pill-{{ r.status|lower }}" data-t>{{ C.STATUS_LABEL.get(r.status, r.status) }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% else %}
+<div class="card empty" data-t>No rejected reports for this choice. 🎉</div>
+{% endfor %}
+{% endblock %}

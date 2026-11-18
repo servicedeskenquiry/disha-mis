@@ -27,8 +27,8 @@ SAMPLE_TEXT = {
         "compensation claims.",
     "Research & Investigation (Survey / Field Visit)":
         "Field survey of village ponds and landing centres to document access and ownership.",
-    "Block / District / State Conference":
-        "Block-level conference of fisher unions on the net ban period and relief.",
+    "Block / District / State Organisational Meeting":
+        "Block-level organisational meeting of fisher unions on the net ban period and relief.",
     "Letter to Authorities (incl. RTI)":
         "RTI application on the status of savings-cum-relief payments.",
     "Policy Intervention Document":
@@ -43,7 +43,7 @@ ACTIVITY_WEIGHTS = {
     "Community Meeting (incl. Women's & Youth)": 9, "Training Programme": 7,
     "Campaign & Awareness": 6, "Deputation & Meeting with Govt. Officials": 5,
     "Research & Investigation (Survey / Field Visit)": 4,
-    "Letter to Authorities (incl. RTI)": 3, "Block / District / State Conference": 2,
+    "Letter to Authorities (incl. RTI)": 3, "Block / District / State Organisational Meeting": 2,
     "Legal Clinic & Counselling": 2, "Policy Intervention Document": 1,
     "Exposure Visit": 1, C.OTHERS: 1,
 }
@@ -124,7 +124,7 @@ def build_reports():
         rid += 1
         reports.append({
             "id": rid, "rtype": "quarterly", "district": dist, "activity": C.CONSOLIDATED,
-            "activity_date": None, "period": f"{C.QUARTERS[0]} FY 2026-27", "fy": 2026,
+            "activity_date": None, "period": f"{C.FY_QUARTERS[0]} FY 2026-27", "fy": 2026,
             "quarter": 1, "location": dist, "participants": {}, "participants_total": 0,
             "tags": rng.sample(C.ISSUE_TAGS, 2), "details": {},
             "description": f"Quarterly progress report for {dist}.", "remarks": "",
@@ -135,7 +135,7 @@ def build_reports():
         rid += 1
         reports.append({
             "id": rid, "rtype": "quarterly", "district": dist, "activity": C.CONSOLIDATED,
-            "activity_date": None, "period": f"{C.QUARTERS[1]} FY 2026-27", "fy": 2026,
+            "activity_date": None, "period": f"{C.FY_QUARTERS[1]} FY 2026-27", "fy": 2026,
             "quarter": 2, "location": dist, "participants": {}, "participants_total": 0,
             "tags": rng.sample(C.ISSUE_TAGS, 2), "details": {},
             "description": f"Quarterly progress report for {dist}.", "remarks": "",
@@ -146,7 +146,7 @@ def build_reports():
     rid += 1
     reports.append({
         "id": rid, "rtype": "halfyearly", "district": C.HEAD_OFFICE, "activity": C.CONSOLIDATED,
-        "activity_date": None, "period": f"{C.HALVES[0]} FY 2026-27", "fy": 2026, "half": 1,
+        "activity_date": None, "period": f"{C.FY_HALVES[0]} FY 2026-27", "fy": 2026, "half": 1,
         "location": "Head Office", "participants": {}, "participants_total": 0,
         "tags": ["Social Security & Welfare Schemes"], "details": {},
         "description": "Half-yearly consolidated report, April–September 2026.",
@@ -164,5 +164,43 @@ def build_reports():
         "description": "Annual report for financial year 2025-26.", "remarks": "",
         "submitted_by": "Admin User", "status": "Approved", "comments": [],
         "attachments": [], "archive_refs": [], "created_at": "2026-05-10T10:00:00+00:00",
+    })
+    # Since the client review of 18.11.2026: several districts on one report,
+    # calendar-year periods, and a rejected report
+    rid += 1
+    reports.append({
+        "id": rid, "rtype": "daily", "district": "Howrah", "districts": ["Howrah", "Hooghly"],
+        "activity": "Block / District / State Organisational Meeting",
+        "activity_date": "2026-10-21", "period": "21 Oct 2026", "fy": 2026, "month": 10,
+        "year_basis": C.CALENDAR, "location": "Uluberia Block office",
+        "block": "Uluberia-I, Chinsurah-Mogra", "village": "", "source_channel": "Email",
+        "participants": {"total": 64, "women": 30, "men": 34}, "participants_total": 64,
+        "tags": ["Fisher Rights (02)", "Inland Capture Fishing (04)"],
+        "tag_paths": ["Fisher Rights (02)", "Inland Capture Fishing (04)"],
+        "details": {"level": "District", "theme": "Joint planning of the river fishers' union"},
+        "description": "Joint organisational meeting of fishers' unions of Howrah and Hooghly "
+                       "on access to the Hooghly river.",
+        "remarks": "", "submitted_by": "Staff User", "status": "Pending",
+        "comments": [], "attachments": [], "archive_refs": [],
+        "created_at": "2026-10-22T10:00:00+00:00",
+    })
+    rid += 1
+    reports.append({
+        "id": rid, "rtype": "quarterly", "district": "Nadia", "districts": ["Nadia"],
+        "activity": C.CONSOLIDATED, "activity_date": None,
+        "period": f"{C.QUARTERS[2]} 2026", "fy": 2026, "quarter": 3, "year_basis": C.CALENDAR,
+        "location": "Nadia", "participants": {}, "participants_total": 0,
+        "tags": ["Market (17)"], "tag_paths": ["Market (17)"], "details": {},
+        "description": "Quarterly progress report for Nadia, July–September 2026.",
+        "remarks": "", "submitted_by": "Staff User", "status": "Rejected",
+        "comments": [{"by": "Approver User", "role": "Approver", "kind": "reject",
+                      "at": "2026-10-16T11:00:00+00:00",
+                      "text": "Participant numbers are missing. Please add them and resubmit."}],
+        "history": [{"at": "2026-10-10T10:00:00+00:00", "by": "Staff User",
+                     "role": "Back Office", "action": "Submitted"},
+                    {"at": "2026-10-16T11:00:00+00:00", "by": "Approver User",
+                     "role": "Approver", "action": "Rejected",
+                     "note": "Participant numbers are missing. Please add them and resubmit."}],
+        "attachments": [], "archive_refs": [], "created_at": "2026-10-10T10:00:00+00:00",
     })
     return reports

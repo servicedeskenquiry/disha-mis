@@ -19,6 +19,31 @@ function tr(s) {
 }
 const T = tr;
 
+// Quick period choices next to the From / To dates
+function setPeriodPreset(sel) {
+  const form = sel.form;
+  const from = form.querySelector('[name=date_from]');
+  const to = form.querySelector('[name=date_to]');
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const ranges = {
+    this_month: [new Date(y, m, 1), new Date(y, m + 1, 0)],
+    last_month: [new Date(y, m - 1, 1), new Date(y, m, 0)],
+    last_3: [new Date(y, m - 2, 1), new Date(y, m + 1, 0)],
+    last_6: [new Date(y, m - 5, 1), new Date(y, m + 1, 0)],
+    this_year: [new Date(y, 0, 1), new Date(y, 11, 31)],
+    last_year: [new Date(y - 1, 0, 1), new Date(y - 1, 11, 31)],
+    last_2y: [new Date(y - 1, 0, 1), new Date(y, 11, 31)],
+  };
+  if (sel.value === 'clear') { from.value = ''; to.value = ''; }
+  else if (ranges[sel.value]) { from.value = iso(ranges[sel.value][0]); to.value = iso(ranges[sel.value][1]); }
+  else return;
+  // A custom period replaces the Year / Month choice
+  ['year', 'month'].forEach(n => { const el = form.querySelector(`select[name=${n}]`); if (el) el.value = ''; });
+  form.submit();
+}
+
 function setLang(l) {
   lang = l;
   try { localStorage.setItem('disha_lang', l); } catch (e) {}
@@ -26,6 +51,8 @@ function setLang(l) {
   document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === l));
   applyTranslations();
   refreshCharts();
+  if (typeof updateDistrictPick === 'function') updateDistrictPick();
+  if (typeof translateReport === 'function') translateReport();
 }
 
 function applyTranslations() {
@@ -76,11 +103,14 @@ function selectType(type, el, instant) {
 
   const periodic = type !== 'daily';
   // Head Office and "Consolidated" are only for periodic reports
-  document.querySelectorAll('.periodic-only').forEach(o => { o.hidden = !periodic; o.disabled = !periodic; });
-  ['f-district', 'f-activity'].forEach(id => {
-    const s = document.getElementById(id);
-    if (s && s.selectedOptions[0] && s.selectedOptions[0].disabled) s.value = '';
+  document.querySelectorAll('.periodic-only').forEach(o => {
+    o.hidden = !periodic;
+    if (o.tagName === 'OPTION') o.disabled = !periodic;
+    o.querySelectorAll('input').forEach(i => { i.disabled = !periodic; if (!periodic) i.checked = false; });
   });
+  const act = document.getElementById('f-activity');
+  if (act && act.selectedOptions[0] && act.selectedOptions[0].disabled) act.value = '';
+  updateDistrictPick();
   // Date for Daily, Period for the rest
   document.querySelectorAll('.period-group').forEach(g => {
     const on = g.dataset.for === type;
@@ -410,10 +440,31 @@ document.addEventListener('DOMContentLoaded', () => {
 // ──────────────────────────────────────────────
 // Phase 3: Block / GP / Village, issue tree, duplicate check
 // ──────────────────────────────────────────────
+// District box: one or several ticked districts (client review 18.11.2026)
+function pickedDistricts() {
+  return Array.from(document.querySelectorAll('#f-district input[name=districts]:checked'))
+    .filter(i => !i.disabled).map(i => i.value);
+}
+
+function updateDistrictPick() {
+  const box = document.getElementById('f-district');
+  if (!box) return;
+  const txt = box.querySelector('.mp-text');
+  const ds = pickedDistricts();
+  txt.textContent = ds.length ? ds.map(tr).join(', ') : tr(txt.dataset.empty);
+  box.classList.toggle('mp-empty', !ds.length);
+  document.querySelectorAll('.multi-only').forEach(el => { el.hidden = ds.length < 2; });
+}
+
 function updatePlaces() {
   if (typeof PLACES === 'undefined') return;
-  const district = (document.getElementById('f-district') || {}).value || '';
-  const lists = PLACES[district] || {};
+  const ds = pickedDistricts();
+  const district = ds.length === 1 ? ds[0] : '';
+  // Suggestions from every ticked district
+  const lists = { block: [], gp: [], village: [] };
+  ds.forEach(d => ['block', 'gp', 'village'].forEach(k => {
+    ((PLACES[d] || {})[k] || []).forEach(v => { if (!lists[k].includes(v)) lists[k].push(v); });
+  }));
   ['block', 'gp', 'village'].forEach(k => {
     const dl = document.getElementById('dl-' + k);
     if (!dl) return;
@@ -423,7 +474,7 @@ function updatePlaces() {
   // Block is required for Daily reports of a district (not Head Office)
   const rtype = (document.getElementById('rtype-input') || {}).value;
   const block = document.getElementById('f-block');
-  const need = rtype === 'daily' && district !== 'Head Office';
+  const need = rtype === 'daily' && !!district && district !== 'Head Office';
   if (block) block.required = need;
   document.querySelectorAll('.daily-req').forEach(s => { s.style.display = need ? '' : 'none'; });
 }
@@ -457,13 +508,25 @@ function initReportForm() {
   const form = document.getElementById('report-form');
   if (!form) return;
   const district = document.getElementById('f-district');
-  if (district) district.addEventListener('change', updatePlaces);
+  if (district) district.addEventListener('change', () => { updateDistrictPick(); updatePlaces(); });
+  // Close the district box when clicking elsewhere
+  document.addEventListener('click', e => {
+    if (district && district.open && !district.contains(e.target)) district.open = false;
+  });
+  updateDistrictPick();
   updatePlaces();
   refreshTagTree();
 
   form.addEventListener('submit', async e => {
     if (dupChecked || document.getElementById('confirm-dup').value === '1') return;
-    // At least one issue tag
+    // At least one district and one issue tag
+    if (district && !pickedDistricts().length) {
+      e.preventDefault();
+      district.open = true;
+      district.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast(tr('Please select the District.'));
+      return;
+    }
     if (!form.querySelector('input[name=tagpath]:checked')) {
       e.preventDefault();
       alertBox(tr('Please select at least one Issue tag.'));
@@ -511,4 +574,67 @@ function alertBox(msg) {
   }
   el.textContent = '⚠ ' + msg;
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+
+// ──────────────────────────────────────────────
+// Report text in the chosen language (client review 18.11.2026)
+// The server translates a report once per language and keeps it; elements
+// marked data-rt="field" show the translation, with a "Show original" link.
+// ──────────────────────────────────────────────
+const RT = { cache: {}, original: false, busy: null };
+const LANG_NAMES = { en: 'English', bn: 'Bengali', hi: 'Hindi' };
+
+function rtApply(fields) {
+  document.querySelectorAll('[data-rt]').forEach(el => {
+    if (el.dataset.orig === undefined) el.dataset.orig = el.textContent;
+    const t = fields && !RT.original ? fields[el.dataset.rt] : undefined;
+    el.textContent = t !== undefined && t !== '' ? t : el.dataset.orig;
+  });
+}
+
+async function translateReport() {
+  const bar = document.getElementById('rt-bar');
+  if (!bar) return;
+  const want = lang;
+  RT.busy = want;
+  let d = RT.cache[want];
+  if (!d) {
+    const msg = document.getElementById('rt-msg');
+    bar.hidden = false;
+    msg.textContent = tr('Translating…');
+    document.getElementById('rt-toggle').hidden = true;
+    try {
+      const res = await fetch(bar.dataset.url + '?lang=' + encodeURIComponent(want), { headers: { 'Accept': 'application/json' } });
+      d = await res.json();
+    } catch (e) { d = { ok: false, error: tr('Translation is not available right now.') }; }
+    if (d.ok) RT.cache[want] = d;
+  }
+  if (RT.busy !== want) return;   // the language changed again meanwhile
+  rtShow(d);
+}
+
+function rtShow(d) {
+  const bar = document.getElementById('rt-bar');
+  const msg = document.getElementById('rt-msg');
+  const btn = document.getElementById('rt-toggle');
+  if (!d || !d.ok) {
+    rtApply(null);
+    if (d && d.off) { bar.hidden = true; return; }
+    bar.hidden = false; btn.hidden = true;
+    msg.textContent = tr('Could not translate this report.') + (d && d.error ? ' ' + tr(d.error) : '');
+    return;
+  }
+  rtApply(d.fields);
+  if (d.same) { bar.hidden = true; return; }
+  bar.hidden = false; btn.hidden = false;
+  const from = tr(LANG_NAMES[d.source] || d.source_name || d.source || '');
+  msg.textContent = RT.original ? tr('Original text') + (from ? ' (' + from + ')' : '')
+                                : tr('Translated automatically from') + ' ' + (from || '?');
+  btn.textContent = RT.original ? tr('Show translation') : tr('Show original');
+}
+
+function toggleOriginal() {
+  RT.original = !RT.original;
+  rtShow(RT.cache[lang]);
 }

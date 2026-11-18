@@ -25,7 +25,7 @@ def row(r):
     return [
         r.get("id"),
         C.REPORT_TYPE_LABEL.get(r.get("rtype"), r.get("rtype")),
-        r.get("district") or "",
+        ", ".join(r.get("districts") or [r.get("district") or ""]),
         r.get("activity") or "",
         r.get("period") or "",
         place_text(r),
@@ -99,7 +99,8 @@ def to_xlsx(reports, title, subtitle):
     # Summary sheet
     s = wb.create_sheet("Summary")
     s.append(["By District", "Reports"])
-    for d, n in Counter(r.get("district") for r in reports).most_common():
+    for d, n in Counter(d for r in reports
+                        for d in (r.get("districts") or [r.get("district")])).most_common():
         s.append([d, n])
     s.append([])
     s.append(["By Report Type", "Reports"])
@@ -111,8 +112,10 @@ def to_xlsx(reports, title, subtitle):
         s.append([a, sum(1 for r in reports if r.get("activity") == a)])
     s.append([])
     s.append(["By Issue Tag", "Reports"])
-    for t in C.ISSUE_TAGS:
-        s.append([t, sum(1 for r in reports if t in (r.get("tags") or []))])
+    used = Counter(t for r in reports for t in (r.get("tags") or []))
+    for t in list(dict.fromkeys(C.ISSUE_TAGS + sorted(used))):
+        if used.get(t):
+            s.append([t, used[t]])
     s.column_dimensions["A"].width = 48
     for c in s["A"]:
         if c.value and s.cell(row=c.row, column=2).value == "Reports":
@@ -177,7 +180,7 @@ def to_docx(reports, title, subtitle):
         doc.add_heading("Report descriptions", level=2)
         for r in reports:
             p = doc.add_paragraph()
-            p.add_run(f"#{r['id']} · {r.get('district')} · {r.get('period')}: ").bold = True
+            p.add_run(f"#{r['id']} · {', '.join(r.get('districts') or [r.get('district') or ''])} · {r.get('period')}: ").bold = True
             p.add_run(r.get("description") or "")
 
     buf = BytesIO()
@@ -255,7 +258,7 @@ def to_pptx(reports, title, subtitle):
         plot.series[0].format.fill.fore_color.rgb = green
         ch.category_axis.tick_labels.font.size = Pt(11)
 
-    dist = Counter(r.get("district") for r in reports)
+    dist = Counter(d for r in reports for d in (r.get("districts") or [r.get("district")]))
     chart_slide("Reports by District", [(d, dist.get(d, 0)) for d in reversed(C.PERIODIC_DISTRICTS)])
     acts = Counter(r.get("activity") for r in reports)
     chart_slide("Reports by Activity Type",

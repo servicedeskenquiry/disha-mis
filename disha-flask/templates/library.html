@@ -23,6 +23,7 @@
     <option value="" data-t>All tags</option>
     {% for t in issue_tags %}<option value="{{ t }}" {% if f.get('tag') == t %}selected{% endif %} data-t>{{ t }}</option>{% endfor %}
   </select>
+  {% with date_from=f.get('date_from'), date_to=f.get('date_to'), no_apply=True %}{% include '_period.html' %}{% endwith %}
   <input type="search" name="q" value="{{ f.get('q', '') }}" placeholder="Search…" data-tp aria-label="Search">
   <button type="submit" class="btn btn-primary btn-sm" data-t>Filter</button>
   {% if f %}<a href="{{ url_for('library', kind=kind) }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}

@@ -6,10 +6,26 @@
 <div class="page-head">
   <div class="page-sub" data-t>Every report tagged with an issue, grouped together across dates, districts and reporting periods. Click an issue to see its full history.</div>
   <form method="GET" action="{{ url_for('reports') }}" class="inline-filter">
+    {% for k in ('year', 'district', 'date_from', 'date_to') if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="search" name="q" placeholder="Search all reports…" data-tp aria-label="Search all reports">
     <button type="submit" class="btn btn-primary btn-sm" data-t>Search</button>
   </form>
 </div>
+
+{% set keep = {'year': filters.get('year') or none, 'date_from': filters.get('date_from') or none, 'date_to': filters.get('date_to') or none} %}
+<form method="GET" class="filter-form">
+  <select name="year" aria-label="Year">
+    <option value="" data-t>All years</option>
+    {% for y in years %}<option value="{{ y }}" {% if filters.get('year')|string == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
+  </select>
+  <select name="district" aria-label="District">
+    <option value="" data-t>All districts</option>
+    {% for d in C.PERIODIC_DISTRICTS %}<option value="{{ d }}" {% if filters.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+  </select>
+  {% with date_from=filters.get('date_from'), date_to=filters.get('date_to'), no_apply=True %}{% include '_period.html' %}{% endwith %}
+  <button type="submit" class="btn btn-primary btn-sm" data-t>Filter</button>
+  {% if filters %}<a href="{{ url_for('issues') }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
+</form>
 
 {% if chart.data %}
 <div class="chart-card" style="margin-bottom:16px">
@@ -28,7 +44,7 @@
     </tr></thead>
     <tbody>
       {% for row in rows %}
-      <tr class="clickable" onclick="window.location='{{ url_for('issue_view', path=row.issue) }}'">
+      <tr class="clickable" onclick="window.location='{{ url_for('issue_view', path=row.issue, **keep) }}'">
         <td><strong data-t>{{ row.issue }}</strong>{% if not row.in_list %} <small class="muted" data-t>(no longer in the list)</small>{% endif %}</td>
         <td class="tc">{{ row.total or '·' }}</td>
         <td class="tc">{{ row.activities or '·' }}</td>

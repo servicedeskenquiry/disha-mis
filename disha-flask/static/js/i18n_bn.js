@@ -791,4 +791,8 @@ const BN = {
 "Show translation": "অনুবাদ দেখুন",
 "Show original": "মূল লেখা দেখুন",
 "Automatic translation is not set up.": "স্বয়ংক্রিয় অনুবাদ চালু করা হয়নি।",
+"This quarter": "এই ত্রৈমাসিক",
+"Last quarter": "গত ত্রৈমাসিক",
+"This half-year": "এই অর্ধবর্ষ",
+"Last half-year": "গত অর্ধবর্ষ",
 };

@@ -27,11 +27,16 @@ function setPeriodPreset(sel) {
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const now = new Date();
   const y = now.getFullYear(), m = now.getMonth();
+  const q0 = m - (m % 3), h0 = m < 6 ? 0 : 6;   // calendar quarter / half-year start
   const ranges = {
     this_month: [new Date(y, m, 1), new Date(y, m + 1, 0)],
     last_month: [new Date(y, m - 1, 1), new Date(y, m, 0)],
     last_3: [new Date(y, m - 2, 1), new Date(y, m + 1, 0)],
     last_6: [new Date(y, m - 5, 1), new Date(y, m + 1, 0)],
+    this_q: [new Date(y, q0, 1), new Date(y, q0 + 3, 0)],
+    last_q: [new Date(y, q0 - 3, 1), new Date(y, q0, 0)],
+    this_h: [new Date(y, h0, 1), new Date(y, h0 + 6, 0)],
+    last_h: [new Date(y, h0 - 6, 1), new Date(y, h0, 0)],
     this_year: [new Date(y, 0, 1), new Date(y, 11, 31)],
     last_year: [new Date(y - 1, 0, 1), new Date(y - 1, 11, 31)],
     last_2y: [new Date(y - 1, 0, 1), new Date(y, 11, 31)],

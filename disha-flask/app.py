@@ -850,10 +850,17 @@ def report_detail(report_id):
 @app.route("/issues")
 @login_required
 def issues():
-    rows = A.issue_overview(load_reports(), issue_tags())
+    # Year, district and From–To period (client review 18.11.2026, point 4)
+    period = A.read_filters(request.args)
+    all_r = load_reports()
+    rows = A.issue_overview(A.filter_reports(all_r, district=period.get("district"),
+                                             year=period.get("year"),
+                                             date_from=period.get("date_from"),
+                                             date_to=period.get("date_to")), issue_tags())
     chart = {"labels": [r["issue"] for r in rows if r["total"]],
              "data": [r["total"] for r in rows if r["total"]]}
-    return render_template("issues.html", rows=rows, chart=chart)
+    return render_template("issues.html", rows=rows, chart=chart, filters=period,
+                           years=A.available_years(all_r))
 
 
 @app.route("/issues/view")
@@ -1388,6 +1395,11 @@ def library_filters(items, args):
     out = []
     for it in items:
         if year and not it["item_date"].startswith(year):
+            continue
+        # Custom From–To period (client review 18.11.2026, point 4)
+        if args.get("date_from") and (not it["item_date"] or it["item_date"] < args["date_from"]):
+            continue
+        if args.get("date_to") and (not it["item_date"] or it["item_date"] > args["date_to"]):
             continue
         if district and it["district"] != district:
             continue

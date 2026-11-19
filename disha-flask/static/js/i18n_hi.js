@@ -791,4 +791,8 @@ const HI = {
 "Show translation": "अनुवाद देखें",
 "Show original": "मूल पाठ देखें",
 "Automatic translation is not set up.": "स्वचालित अनुवाद सेट नहीं है।",
+"This quarter": "इस तिमाही",
+"Last quarter": "पिछली तिमाही",
+"This half-year": "इस छमाही",
+"Last half-year": "पिछली छमाही",
 };

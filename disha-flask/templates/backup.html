@@ -78,7 +78,7 @@
 {% if can_reset %}
 <div class="card reset-card">
   <div class="card-title" data-t>Start fresh (remove all test data)</div>
-  <div class="hint" style="margin-top:0" data-t>Use this before a demo or before handing the system to the client. It removes every report, issue, comment, Case Study, Govt. Scheme and News & Media entry, and every user account except the Super Admins. Settings, guest options and the issue tag list are kept. Report numbers start again from 1.</div>
+  <div class="hint" style="margin-top:0" data-t>Use this before a demo or before handing the system to the client. It removes every report, issue, comment, Case Study, Govt. Scheme and News Items entry, and every user account except the Super Admins. Settings, guest options and the issue tag list are kept. Report numbers start again from 1.</div>
   {% if not reset_allowed %}
   <div class="reset-locked">🔒 <span data-t>Locked. Real data is protected and this button cannot be used.</span></div>
   <div class="hint" data-t>To use it before a demo, set ALLOW_DATA_RESET to true in Render (see the guide). Set it back to false before real work starts.</div>

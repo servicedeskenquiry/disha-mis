@@ -441,7 +441,7 @@ def save_user(user, is_new):
 # ─────────────────────────────────────────────
 # Case Studies, Govt. Schemes, News & Media (table library_items, Phase 6)
 # ─────────────────────────────────────────────
-LIBRARY_MISSING = ("The Case Studies / Govt. Schemes / News & Media table is not set up yet. "
+LIBRARY_MISSING = ("The Case Studies / Govt. Schemes / News Items table is not set up yet. "
                    "Run supabase_phase6.sql in the Supabase SQL Editor.")
 
 

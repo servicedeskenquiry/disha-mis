@@ -443,7 +443,7 @@ LIBRARY_KINDS = {
         ],
     },
     "news": {
-        "label": "News & Media", "singular": "News / Media item", "icon": "📰",
+        "label": "News Items", "singular": "News Item", "icon": "📰",
         "title_label": "Headline / title", "date_label": "Date of publication / broadcast",
         "date_required": True,
         "intro": "Newspaper, TV, online and radio coverage, with the clipping or video attached.",

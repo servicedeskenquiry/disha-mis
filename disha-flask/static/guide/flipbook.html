@@ -24,8 +24,7 @@ button:disabled{opacity:.35;cursor:default}
 button[aria-pressed=true]{border-color:var(--gold);color:#fff}
 #stage{flex:1;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:default}
 #stage.zoomed{cursor:grab}#stage.dragging{cursor:grabbing}
-#pan{position:absolute;left:50%;top:50%;transform-origin:0 0;will-change:transform}
-#pan.ease{transition:transform .22s ease-out}
+#pan{position:absolute;left:50%;top:50%}
 #book{position:relative;perspective:2600px}
 .pg{position:absolute;top:0;height:100%;background:#fff center/cover no-repeat;box-shadow:0 18px 40px rgba(0,0,0,.35)}
 .pg.l{left:0;width:50%;border-radius:4px 0 0 4px}
@@ -69,7 +68,7 @@ button[aria-pressed=true]{border-color:var(--gold);color:#fff}
 .lbl{display:inline}
 .embedded #pdfBtn{display:none}
 @media(max-width:760px){.lbl{display:none}header h1 span{display:none}#zr{display:none}.side{display:none}#count{min-width:64px}.divider{display:none}}
-@media(prefers-reduced-motion:reduce){.leaf,#pan.ease{transition:none}}
+@media(prefers-reduced-motion:reduce){.leaf{transition:none}}
 </style>
 </head>
 <body>
@@ -128,6 +127,11 @@ if (window.top !== window.self) document.body.classList.add('embedded');
 
 const N = 37, RATIO = 2406 / 1700, TW = 96;           // pages are 1700 × 2406 px; thumbnails 96 px wide in thumbs.jpg
 const src = i => `pages/p${String(i).padStart(2, '0')}.jpg`;
+// Extra-sharp pages (3400 px wide) are used only when the zoomed page needs more detail than the normal ones have.
+const hdsrc = i => `hd/p${String(i).padStart(2, '0')}.jpg`;
+let hd = false;
+const bg = p => hd ? `url(${hdsrc(p)}), url(${src(p)})` : `url(${src(p)})`;
+function setPg(el, p) { el.dataset.p = p; el.style.backgroundImage = bg(p); }
 const CH = [["", "Cover", 1], ["", "About DISHA & Bengal Partners", 2], ["", "Contents", 3],
   ["01", "Introduction", 4], ["02", "Getting started", 6], ["03", "Roles and access", 10],
   ["04", "The Dashboard", 12], ["05", "Submitting a report", 14], ["06", "The approval workflow", 18],
@@ -152,21 +156,29 @@ function layout() {
   let h = ah, w = h / RATIO * pages;
   if (w > aw) { w = aw; h = w / pages * RATIO; }
   bw = w; bh = h;
-  book.style.width = w + 'px'; book.style.height = h + 'px';
   book.classList.toggle('single', single);
-  applyZoom(false);
   render();
+  applyZoom(false);
 }
 
 // ── Zoom and pan ─────────────────────────────
+let hdTimer = 0;
+function updateHD() {
+  const need = bw * z / (single ? 1 : 2) * (devicePixelRatio || 1) > 1750;
+  if (need === hd) return;
+  hd = need;
+  book.querySelectorAll('[data-p]').forEach(el => { el.style.backgroundImage = bg(+el.dataset.p); });
+}
 function clampPan() {
   const mx = Math.max(0, (bw * z - stage.clientWidth) / 2 + 20), my = Math.max(0, (bh * z - stage.clientHeight) / 2 + 20);
   tx = Math.min(mx, Math.max(-mx, tx)); ty = Math.min(my, Math.max(-my, ty));
 }
 function applyZoom(ease) {
   clampPan();
-  pan.classList.toggle('ease', !!ease);
-  pan.style.transform = `translate(${tx - bw * z / 2}px, ${ty - bh * z / 2}px) scale(${z})`;
+  // the book is drawn at its real zoomed size (not stretched), so text and pictures stay sharp
+  book.style.width = bw * z + 'px'; book.style.height = bh * z + 'px';
+  pan.style.transform = `translate(${Math.round(tx - bw * z / 2)}px, ${Math.round(ty - bh * z / 2)}px)`;
+  clearTimeout(hdTimer); hdTimer = setTimeout(updateHD, 120);
   const pct = Math.round(z * 100);
   $('zp').textContent = pct + '%'; $('zr').value = pct;
   $('zOut').disabled = z <= ZMIN; $('zIn').disabled = z >= ZMAX;
@@ -249,7 +261,7 @@ stage.addEventListener('dblclick', e => e.preventDefault());
 function pageEl(cls, p) {
   const d = document.createElement('div');
   d.className = 'pg ' + cls + (valid(p) ? '' : ' empty');
-  if (valid(p)) d.style.backgroundImage = `url(${src(p)})`;
+  if (valid(p)) setPg(d, p);
   return d;
 }
 const loaded = new Set();
@@ -288,18 +300,18 @@ function flip(dir, target) {
   if (single) { fp = dir > 0 ? s : ns; bp = 0; }
   else if (dir > 0) { fp = rightP(s); bp = leftP(ns); }
   else { fp = leftP(s); bp = rightP(ns); }
-  if (valid(fp)) fa.style.backgroundImage = `url(${src(fp)})`;
-  if (valid(bp)) fb.style.backgroundImage = `url(${src(bp)})`; else fb.style.background = '#f4f7f5';
+  if (valid(fp)) setPg(fa, fp);
+  if (valid(bp)) setPg(fb, bp); else fb.style.background = '#f4f7f5';
   leaf.append(fa, fb);
   if (single) {
-    if (dir > 0) book.querySelector('.pg.r').style.backgroundImage = `url(${src(ns)})`;
+    if (dir > 0) setPg(book.querySelector('.pg.r'), ns);
     else leaf.style.transform = 'rotateY(-180deg)';
   } else if (dir > 0) {
     const r = book.querySelector('.pg.r'); const p = rightP(ns);
-    r.classList.toggle('empty', !valid(p)); r.style.backgroundImage = valid(p) ? `url(${src(p)})` : '';
+    r.classList.toggle('empty', !valid(p)); if (valid(p)) setPg(r, p); else r.style.backgroundImage = '';
   } else {
     const l = book.querySelector('.pg.l'); const p = leftP(ns);
-    l.classList.toggle('empty', !valid(p)); l.style.backgroundImage = valid(p) ? `url(${src(p)})` : '';
+    l.classList.toggle('empty', !valid(p)); if (valid(p)) setPg(l, p); else l.style.backgroundImage = '';
   }
   book.append(leaf);
   leaf.getBoundingClientRect();

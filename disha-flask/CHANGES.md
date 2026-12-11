@@ -6,6 +6,7 @@ No SQL. Includes Phase 9 (News Items / Gallery labels).
 - Files live in `static/guide/`: `flipbook.html`, `pages/p01.jpg`–`p37.jpg`, `DISHA-MIS-User-Guide.pdf`. No outside link is needed. If the guide changes, replace these files.
 - Flipbook buttons follow the chosen language (English / বাংলা / हिन्दी); new labels added to `i18n_bn.js` and `i18n_hi.js`.
 - **10.1 (11.12.2026):** Issuu-style zoom: − / + buttons, slider and percentage (100–400%), mouse wheel, pinch on phones, double-click, drag to move; sharper 1700 px page images; bigger book (page arrows at the sides, thumbnail strip now behind a **Pages** button, `thumbs.jpg`); only nearby pages are loaded.
+- **10.2 (11.12.2026):** sharp zoom: the book is now drawn at its real zoomed size instead of being stretched, and extra-sharp 3400 px pages (`static/guide/hd/`, about 24 MB) load only when a zoomed page needs them (e.g. above about 180% on a normal screen, sooner on high-resolution screens).
 
 # Phase 8: client review "Comments and Suggestions on the MIS" (18.11.2026)
 

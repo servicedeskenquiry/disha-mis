@@ -796,9 +796,9 @@ const HI = {
 "This half-year": "इस छमाही",
 "Last half-year": "पिछली छमाही",
 // Phase 10: User's Guide page
+"Turn the pages to read the guide. Zoom with + and − (or the mouse wheel) and drag to move around. Download the PDF to keep or print it.": "मार्गदर्शिका पढ़ने के लिए पन्ने पलटें। + और − (या माउस व्हील) से ज़ूम करें और खींचकर सरकाएँ। रखने या प्रिंट करने के लिए PDF डाउनलोड करें।",
 "Help": "सहायता",
 "User's Guide": "उपयोगकर्ता मार्गदर्शिका",
 "Download PDF": "PDF डाउनलोड",
 "Open in new tab": "नए टैब में खोलें",
-"Turn the pages to read the guide. Use Contents to jump to a chapter, or download the PDF to keep or print it.": "मार्गदर्शिका पढ़ने के लिए पन्ने पलटें। किसी अध्याय पर जाने के लिए विषय-सूची का उपयोग करें, या रखने या प्रिंट करने के लिए PDF डाउनलोड करें।",
 };

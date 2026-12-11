@@ -497,5 +497,5 @@ table.compact td{padding:6px 10px;font-size:13px}
 /* User's Guide page (flipbook in a frame + PDF download) */
 .guide-head{flex-wrap:wrap;gap:10px}
 .guide-actions{display:flex;gap:8px;flex-wrap:wrap}
-.guide-frame{display:block;width:100%;height:calc(100vh - 230px);min-height:460px;border:0;border-radius:12px;background:#0f4a2e;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.guide-frame{display:block;width:100%;height:calc(100vh - 200px);min-height:480px;border:0;border-radius:12px;background:#0f4a2e;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 @media(max-width:700px){.guide-frame{height:calc(100vh - 200px);min-height:420px}}

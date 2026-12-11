@@ -7,29 +7,30 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
 <style>
-/* VOICE: calm, polished, client-ready
-   IDEA: a printed manual lying open on a desk, pages that really turn
-   PICTURE: the open book itself, as large as the screen allows
-   COLOUR and TYPE: DISHA deep green desk, white pages, gold accent; Inter
-   LAYOUT: slim top bar, book centred, controls and page strip below */
+/* A printed manual lying open on a DISHA-green desk. Pages turn like a book;
+   zoom with − / +, the slider, the mouse wheel or a pinch, and drag to move. */
 :root{color-scheme:dark;--desk:#0b3420;--desk2:#0f4a2e;--ink:#eaf5ee;--muted:#a9cdb8;--gold:#d8a73b;--btn:rgba(255,255,255,.1)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:radial-gradient(ellipse at 50% 35%,#1a6a42 0%,var(--desk2) 45%,var(--desk) 100%);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:12px;padding:10px max(3vw,14px);flex:none}
+header{display:flex;align-items:center;gap:8px;padding:8px max(2vw,10px);flex:none}
 header h1{font-size:16px;font-weight:700;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header h1 span{color:var(--muted);font-weight:400}
 .sp{flex:1}
-button,.btnlink{text-decoration:none;font:inherit;color:var(--ink);background:var(--btn);border:1px solid rgba(255,255,255,.16);border-radius:10px;min-height:40px;min-width:40px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button,.btnlink{text-decoration:none;font:inherit;color:var(--ink);background:var(--btn);border:1px solid rgba(255,255,255,.16);border-radius:10px;min-height:38px;min-width:38px;padding:0 11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 button:hover,.btnlink:hover{background:rgba(255,255,255,.18)}
-button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:focus-visible,.btnlink:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 button:disabled{opacity:.35;cursor:default}
-#stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:6px max(2vw,10px)}
+button[aria-pressed=true]{border-color:var(--gold);color:#fff}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:default}
+#stage.zoomed{cursor:grab}#stage.dragging{cursor:grabbing}
+#pan{position:absolute;left:50%;top:50%;transform-origin:0 0;will-change:transform}
+#pan.ease{transition:transform .22s ease-out}
 #book{position:relative;perspective:2600px}
 .pg{position:absolute;top:0;height:100%;background:#fff center/cover no-repeat;box-shadow:0 18px 40px rgba(0,0,0,.35)}
-.pg.l{left:0;width:50%;border-radius:6px 0 0 6px}
-.pg.r{right:0;width:50%;border-radius:0 6px 6px 0}
-.single .pg.r{width:100%;border-radius:6px}
+.pg.l{left:0;width:50%;border-radius:4px 0 0 4px}
+.pg.r{right:0;width:50%;border-radius:0 4px 4px 0}
+.single .pg.r{width:100%;border-radius:4px}
 .pg.l::after,.pg.r::after{content:"";position:absolute;top:0;bottom:0;width:6%;pointer-events:none}
 .pg.l::after{right:0;background:linear-gradient(90deg,transparent,rgba(0,0,0,.18))}
 .pg.r::after{left:0;background:linear-gradient(270deg,transparent,rgba(0,0,0,.14))}
@@ -44,28 +45,31 @@ button:disabled{opacity:.35;cursor:default}
 .face.b{transform:rotateY(180deg)}
 .face::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.25),transparent 40%);opacity:0;transition:opacity .75s}
 .leaf.go .face::after{opacity:1}
-.hot{position:absolute;top:0;bottom:0;width:50%;z-index:6;cursor:pointer}
-.hot.l{left:0}.hot.r{right:0}
-#bar{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px 6px}
-#count{min-width:110px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
-#strip{flex:none;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px max(3vw,14px) 12px;scrollbar-width:thin}
-#strip button{flex:none;padding:0;width:44px;height:62px;border-radius:4px;background:#fff center/cover no-repeat;border:2px solid transparent;scroll-snap-align:center;opacity:.7}
+.side{position:absolute;top:50%;transform:translateY(-50%);z-index:9;width:46px;height:84px;border-radius:12px;font-size:26px;background:rgba(0,0,0,.22);border-color:rgba(255,255,255,.12)}
+.side.l{left:8px}.side.r{right:8px}
+#bar{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 10px 8px;flex-wrap:wrap}
+.grp{display:flex;align-items:center;gap:6px}
+#count{min-width:84px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+#zr{width:120px;accent-color:var(--gold)}
+#zp{min-width:58px;font-variant-numeric:tabular-nums;color:var(--ink);padding:0 6px}
+.divider{width:1px;height:26px;background:rgba(255,255,255,.18);margin:0 4px}
+#strip{flex:none;display:flex;gap:6px;overflow-x:auto;padding:4px max(2vw,10px) 10px;scrollbar-width:thin}
+#strip[hidden]{display:none}
+#strip button{flex:none;padding:0;width:44px;height:62px;border-radius:4px;background-color:#fff;background-repeat:no-repeat;border:2px solid transparent;opacity:.7}
 #strip button.on{border-color:var(--gold);opacity:1}
-#toc{position:absolute;right:max(3vw,14px);top:54px;z-index:20;background:#0d3d24;border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:8px;width:min(330px,92vw);max-height:70vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+#toc{position:absolute;right:max(2vw,10px);top:52px;z-index:20;background:#0d3d24;border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:8px;width:min(330px,92vw);max-height:70vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 #toc[hidden]{display:none}
-#toc button{width:100%;justify-content:flex-start;background:none;border:0;border-radius:8px;text-align:left;padding:6px 10px}
+#toc button{width:100%;justify-content:flex-start;background:none;border:0;border-radius:8px;text-align:left;padding:6px 10px;white-space:normal}
 #toc button:hover{background:rgba(255,255,255,.08)}
 #toc b{color:var(--gold);width:28px;flex:none}
 #toc small{margin-left:auto;color:var(--muted)}
-#zoom{position:fixed;inset:0;z-index:30;background:rgba(5,25,15,.92);overflow:auto;display:flex;justify-content:center;padding:56px 12px 24px}
-#zoom[hidden]{display:none}
-#zoom img{width:min(1100px,100%);height:auto;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-#zoom button{position:fixed;top:10px;right:12px}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:12;background:rgba(0,0,0,.55);color:#fff;font-size:13px;padding:6px 12px;border-radius:14px;pointer-events:none;transition:opacity .4s;text-align:center;width:max-content;max-width:92%}
+#hint.off{opacity:0}
 #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);z-index:8}
 .lbl{display:inline}
 .embedded #pdfBtn{display:none}
-@media(max-width:600px){.lbl{display:none}header h1 span{display:none}#strip button{width:36px;height:51px}}
-@media(prefers-reduced-motion:reduce){.leaf{transition:none}}
+@media(max-width:760px){.lbl{display:none}header h1 span{display:none}#zr{display:none}.side{display:none}#count{min-width:64px}.divider{display:none}}
+@media(prefers-reduced-motion:reduce){.leaf,#pan.ease{transition:none}}
 </style>
 </head>
 <body>
@@ -73,40 +77,56 @@ button:disabled{opacity:.35;cursor:default}
   <h1>DISHA MIS User's Guide <span>· Fisheries Data Management System</span></h1>
   <div class="sp"></div>
   <button id="tocBtn" aria-expanded="false" aria-controls="toc">☰ <span class="lbl" data-k="Contents">Contents</span></button>
-  <button id="zoomBtn" title="Zoom page">⤢ <span class="lbl" data-k="Zoom">Zoom</span></button>
+  <button id="stripBtn" aria-pressed="false" title="Show page thumbnails">▦ <span class="lbl" data-k="Pages">Pages</span></button>
   <a id="pdfBtn" class="btnlink" href="DISHA-MIS-User-Guide.pdf" download="DISHA-MIS-User-Guide.pdf" title="Download PDF">⬇ <span class="lbl" data-k="Download PDF">Download PDF</span></a>
   <button id="fsBtn" title="Full screen">⛶</button>
 </header>
 <div id="toc" hidden></div>
 <main id="stage">
-  <div id="book"><div id="load" data-k="Opening the guide…">Opening the guide…</div></div>
+  <div id="pan"><div id="book"><div id="load" data-k="Opening the guide…">Opening the guide…</div></div></div>
+  <button class="side l" id="sideL" title="Previous page">‹</button>
+  <button class="side r" id="sideR" title="Next page">›</button>
+  <div id="hint" class="off"></div>
 </main>
 <div id="bar">
-  <button id="first" title="First page">⏮</button>
-  <button id="prev" title="Previous page (←)">‹ <span class="lbl" data-k="Previous">Previous</span></button>
-  <div id="count">1 / 37</div>
-  <button id="next" title="Next page (→)"><span class="lbl" data-k="Next">Next</span> ›</button>
-  <button id="last" title="Last page">⏭</button>
+  <div class="grp">
+    <button id="first" title="First page">⏮</button>
+    <button id="prev" title="Previous page (←)">‹ <span class="lbl" data-k="Previous">Previous</span></button>
+    <div id="count">1 / 37</div>
+    <button id="next" title="Next page (→)"><span class="lbl" data-k="Next">Next</span> ›</button>
+    <button id="last" title="Last page">⏭</button>
+  </div>
+  <div class="divider"></div>
+  <div class="grp" role="group" aria-label="Zoom">
+    <button id="zOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+    <input id="zr" type="range" min="100" max="400" step="10" value="100" aria-label="Zoom level">
+    <button id="zp" title="Back to normal size (0)">100%</button>
+    <button id="zIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+  </div>
 </div>
-<nav id="strip" aria-label="Pages"></nav>
-<div id="zoom" hidden><button id="zClose">✕ <span data-k="Close">Close</span></button><div id="zWrap"></div></div>
+<nav id="strip" aria-label="Pages" hidden></nav>
 <script>
 {
-
 // Labels follow the language chosen in DISHA MIS (English / বাংলা / हिन्दी).
 const L = {
-  bn: {"Contents": "সূচিপত্র", "Zoom": "বড় করুন", "Download PDF": "PDF ডাউনলোড", "Previous": "আগের", "Next": "পরের", "Opening the guide…": "নির্দেশিকা খোলা হচ্ছে…", "Close": "বন্ধ করুন"},
-  hi: {"Contents": "विषय-सूची", "Zoom": "बड़ा करें", "Download PDF": "PDF डाउनलोड", "Previous": "पिछला", "Next": "अगला", "Opening the guide…": "मार्गदर्शिका खुल रही है…", "Close": "बंद करें"}
+  bn: {"Contents": "সূচিপত্র", "Pages": "পাতা", "Download PDF": "PDF ডাউনলোড", "Previous": "আগের", "Next": "পরের", "Opening the guide…": "নির্দেশিকা খোলা হচ্ছে…",
+       "hint": "স্ক্রল বা দুই আঙুলে জুম করুন · টেনে সরান · ডাবল-ক্লিকে বড়/ছোট"},
+  hi: {"Contents": "विषय-सूची", "Pages": "पन्ने", "Download PDF": "PDF डाउनलोड", "Previous": "पिछला", "Next": "अगला", "Opening the guide…": "मार्गदर्शिका खुल रही है…",
+       "hint": "स्क्रॉल या दो उंगलियों से ज़ूम करें · खींचकर सरकाएँ · डबल-क्लिक से बड़ा/छोटा"},
+  en: {"hint": "Scroll or pinch to zoom · drag to move · double-click to zoom in/out"}
 };
+let lang = 'en';
+const tr = k => (L[lang] || {})[k] || L.en[k] || k;
 function applyLang() {
-  let l = 'en'; try { l = localStorage.getItem('disha_lang') || 'en'; } catch (e) {}
-  document.documentElement.lang = l;
-  document.querySelectorAll('[data-k]').forEach(el => { el.textContent = (L[l] || {})[el.dataset.k] || el.dataset.k; });
+  try { lang = localStorage.getItem('disha_lang') || 'en'; } catch (e) {}
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-k]').forEach(el => { el.textContent = tr(el.dataset.k); });
 }
 applyLang();
 addEventListener('storage', e => { if (e.key === 'disha_lang') applyLang(); });
 if (window.top !== window.self) document.body.classList.add('embedded');
-const N = 37, RATIO = 1557 / 1100;
+
+const N = 37, RATIO = 2406 / 1700, TW = 96;           // pages are 1700 × 2406 px; thumbnails 96 px wide in thumbs.jpg
 const src = i => `pages/p${String(i).padStart(2, '0')}.jpg`;
 const CH = [["", "Cover", 1], ["", "About DISHA & Bengal Partners", 2], ["", "Contents", 3],
   ["01", "Introduction", 4], ["02", "Getting started", 6], ["03", "Roles and access", 10],
@@ -114,8 +134,10 @@ const CH = [["", "Cover", 1], ["", "About DISHA & Bengal Partners", 2], ["", "Co
   ["07", "All Reports and analytics", 22], ["08", "Filters and time periods", 25], ["09", "Issue tracking", 26],
   ["10", "Export and downloads", 28], ["11", "Knowledge and media", 29], ["12", "Administration", 31],
   ["13", "Languages and translation", 34], ["14", "FAQ and troubleshooting", 35], ["", "Back cover", 37]];
-const book = document.getElementById('book'), $ = id => document.getElementById(id);
-let single = false, cur = 1, busy = false;
+const $ = id => document.getElementById(id), book = $('book'), pan = $('pan'), stage = $('stage');
+let single = false, cur = 1, busy = false, bw = 0, bh = 0;
+let z = 1, tx = 0, ty = 0;                              // zoom and pan (pan in screen pixels from centre)
+const ZMIN = 1, ZMAX = 4;
 
 // spreads: [0,1], [2,3], ... [36,37]  (0 = empty left of cover)
 const spreadOf = p => single ? p : (p % 2 ? p - 1 : p);
@@ -124,36 +146,130 @@ const valid = p => p >= 1 && p <= N;
 
 function layout() {
   single = innerWidth < 760 || innerWidth < innerHeight * 0.9;
-  const st = $('stage'), aw = st.clientWidth - 20, ah = st.clientHeight - 12;
+  const narrow = innerWidth < 760;
+  const aw = stage.clientWidth - (narrow ? 12 : 120), ah = stage.clientHeight - 12;
   const pages = single ? 1 : 2;
   let h = ah, w = h / RATIO * pages;
   if (w > aw) { w = aw; h = w / pages * RATIO; }
+  bw = w; bh = h;
   book.style.width = w + 'px'; book.style.height = h + 'px';
   book.classList.toggle('single', single);
+  applyZoom(false);
   render();
 }
+
+// ── Zoom and pan ─────────────────────────────
+function clampPan() {
+  const mx = Math.max(0, (bw * z - stage.clientWidth) / 2 + 20), my = Math.max(0, (bh * z - stage.clientHeight) / 2 + 20);
+  tx = Math.min(mx, Math.max(-mx, tx)); ty = Math.min(my, Math.max(-my, ty));
+}
+function applyZoom(ease) {
+  clampPan();
+  pan.classList.toggle('ease', !!ease);
+  pan.style.transform = `translate(${tx - bw * z / 2}px, ${ty - bh * z / 2}px) scale(${z})`;
+  const pct = Math.round(z * 100);
+  $('zp').textContent = pct + '%'; $('zr').value = pct;
+  $('zOut').disabled = z <= ZMIN; $('zIn').disabled = z >= ZMAX;
+  stage.classList.toggle('zoomed', z > 1.001);
+}
+// zoom to nz keeping the screen point (px, py) (relative to stage centre) still
+function zoomTo(nz, px = 0, py = 0, ease = true) {
+  nz = Math.min(ZMAX, Math.max(ZMIN, nz));
+  const qx = (px - tx) / z, qy = (py - ty) / z;
+  z = nz; tx = px - z * qx; ty = py - z * qy;
+  if (z === 1) { tx = 0; ty = 0; }
+  applyZoom(ease);
+}
+const centreOf = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+const STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4];
+$('zIn').onclick = () => zoomTo(STEPS.find(s => s > z + 0.01) || ZMAX);
+$('zOut').onclick = () => zoomTo([...STEPS].reverse().find(s => s < z - 0.01) || ZMIN);
+$('zp').onclick = () => zoomTo(1);
+$('zr').oninput = e => zoomTo(e.target.value / 100, 0, 0, false);
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [px, py] = centreOf(e);
+  if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoomTo(z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), px, py, false);
+  else if (z > 1) { tx -= e.deltaX; applyZoom(false); }
+}, { passive: false });
+
+// pointers: drag to pan (when zoomed), pinch to zoom, tap or swipe to turn pages
+const pts = new Map(); let start = null, pinch = null, lastTap = 0;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  stage.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 1) start = { x: e.clientX, y: e.clientY, tx, ty, moved: false, t: Date.now(), onBook: !!e.target.closest('#book') };
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    const r = stage.getBoundingClientRect();
+    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z, px: (a[0] + b[0]) / 2 - r.left - r.width / 2, py: (a[1] + b[1]) / 2 - r.top - r.height / 2 };
+    start = null;
+  }
+});
+stage.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomTo(pinch.z * d / pinch.d, pinch.px, pinch.py, false);
+    pinch = { ...pinch, d, z };
+    return;
+  }
+  if (!start) return;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  if (Math.abs(dx) + Math.abs(dy) > 6) start.moved = true;
+  if (z > 1 && start.moved) { stage.classList.add('dragging'); tx = start.tx + dx; ty = start.ty + dy; applyZoom(false); }
+});
+function endPointer(e) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  stage.classList.remove('dragging');
+  if (pinch) { if (pts.size < 2) pinch = null; return; }
+  if (!start) return;
+  const dx = e.clientX - start.x, s = start; start = null;
+  if (z <= 1 && s.moved && Math.abs(dx) > 40 && Date.now() - s.t < 800) { dx < 0 ? next() : prev(); return; }
+  if (s.moved || e.type === 'pointercancel') return;
+  const now = Date.now(), [px, py] = centreOf(e);
+  if (now - lastTap < 320) { lastTap = 0; clearTimeout(tapTimer); zoomTo(z > 1.05 ? 1 : 2, px, py); return; }
+  lastTap = now;
+  // a single tap/click on the book turns the page (only at normal size)
+  if (z <= 1 && s.onBook) {
+    const r = book.getBoundingClientRect(), right = e.clientX > r.left + r.width / 2;
+    tapTimer = setTimeout(() => right ? next() : prev(), 330);
+  }
+}
+let tapTimer = 0;
+stage.addEventListener('pointerup', endPointer);
+stage.addEventListener('pointercancel', endPointer);
+stage.addEventListener('dblclick', e => e.preventDefault());
+
+// ── Pages ────────────────────────────────────
 function pageEl(cls, p) {
   const d = document.createElement('div');
   d.className = 'pg ' + cls + (valid(p) ? '' : ' empty');
   if (valid(p)) d.style.backgroundImage = `url(${src(p)})`;
   return d;
 }
+const loaded = new Set();
+function preload(s) {
+  for (let p = s - 3; p <= s + 5; p++) if (valid(p) && !loaded.has(p)) { loaded.add(p); const im = new Image(); im.src = src(p); }
+}
 function render() {
   const s = spreadOf(cur);
   book.innerHTML = '';
   if (!single) book.append(pageEl('l', leftP(s)));
   book.append(pageEl('r', rightP(s)));
-  const hl = document.createElement('div'); hl.className = 'hot l'; hl.onclick = prev;
-  const hr = document.createElement('div'); hr.className = 'hot r'; hr.onclick = next;
-  book.append(hl, hr);
   const a = Math.max(1, leftP(s)), b = Math.min(N, rightP(s));
   $('count').textContent = (single || a === b ? b : a + '–' + b) + ' / ' + N;
-  $('prev').disabled = $('first').disabled = s <= (single ? 1 : 0);
-  $('next').disabled = $('last').disabled = rightP(s) >= N;
+  $('prev').disabled = $('first').disabled = $('sideL').disabled = s <= (single ? 1 : 0);
+  $('next').disabled = $('last').disabled = $('sideR').disabled = rightP(s) >= N;
   document.querySelectorAll('#strip button').forEach((t, i) => {
     const on = i + 1 >= a && i + 1 <= b; t.classList.toggle('on', on);
-    if (on && i + 1 === b) t.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (on && i + 1 === b && !$('strip').hidden) t.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
+  preload(s);
   try { localStorage.setItem('dishaFlipPage', cur); } catch (e) {}
 }
 function flip(dir, target) {
@@ -161,6 +277,7 @@ function flip(dir, target) {
   const s = spreadOf(cur), step = single ? 1 : 2;
   const ns = target != null ? spreadOf(target) : s + dir * step;
   if (ns === s || (single ? !valid(ns) : (ns < 0 || ns > N))) return;
+  if (z > 1) { ty = bh * z / 2; applyZoom(false); }        // keep the zoom, go to the top of the new page
   if (Math.abs(ns - s) > step || matchMedia('(prefers-reduced-motion: reduce)').matches) { cur = single ? ns : Math.max(1, ns); render(); return; }
   busy = true;
   const leaf = document.createElement('div');
@@ -174,7 +291,6 @@ function flip(dir, target) {
   if (valid(fp)) fa.style.backgroundImage = `url(${src(fp)})`;
   if (valid(bp)) fb.style.backgroundImage = `url(${src(bp)})`; else fb.style.background = '#f4f7f5';
   leaf.append(fa, fb);
-  // underlay shows destination pages
   if (single) {
     if (dir > 0) book.querySelector('.pg.r').style.backgroundImage = `url(${src(ns)})`;
     else leaf.style.transform = 'rotateY(-180deg)';
@@ -198,36 +314,47 @@ function flip(dir, target) {
 const next = () => flip(1), prev = () => flip(-1);
 const go = p => { if (valid(p) && spreadOf(p) !== spreadOf(cur)) flip(p > cur ? 1 : -1, p); };
 
-$('next').onclick = next; $('prev').onclick = prev;
+$('next').onclick = $('sideR').onclick = next; $('prev').onclick = $('sideL').onclick = prev;
 $('first').onclick = () => go(1); $('last').onclick = () => go(N);
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
   if (e.key === 'ArrowRight' || e.key === 'PageDown') next();
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') prev();
-  else if (e.key === 'Escape') { $('zoom').hidden = true; $('toc').hidden = true; }
+  else if (e.key === '+' || e.key === '=') $('zIn').click();
+  else if (e.key === '-' || e.key === '_') $('zOut').click();
+  else if (e.key === '0') zoomTo(1);
+  else if (e.key === 'ArrowUp' && z > 1) { ty += 80; applyZoom(true); }
+  else if (e.key === 'ArrowDown' && z > 1) { ty -= 80; applyZoom(true); }
+  else if (e.key === 'Escape') $('toc').hidden = true;
 });
-let sx = null;
-book.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
-book.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) dx < 0 ? next() : prev(); sx = null; });
 
-$('strip').innerHTML = Array.from({ length: N }, (_, i) => `<button aria-label="Page ${i + 1}" style="background-image:url(${src(i + 1)})" data-p="${i + 1}"></button>`).join('');
+$('strip').innerHTML = Array.from({ length: N }, (_, i) =>
+  `<button aria-label="Page ${i + 1}" data-p="${i + 1}" style="background-image:url(thumbs.jpg);background-size:${N * 40}px 58px;background-position:-${i * 40}px 0"></button>`).join('');
 $('strip').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.p); };
+$('stripBtn').onclick = () => {
+  const s = $('strip'); s.hidden = !s.hidden; $('stripBtn').setAttribute('aria-pressed', String(!s.hidden));
+  try { localStorage.setItem('dishaFlipStrip', s.hidden ? '0' : '1'); } catch (e) {}
+  layout();
+};
 
 $('toc').innerHTML = CH.map(([n, t, p]) => `<button data-p="${p}"><b>${n}</b>${t}<small>p. ${p}</small></button>`).join('');
 $('toc').onclick = e => { const b = e.target.closest('button'); if (b) { go(+b.dataset.p); $('toc').hidden = true; $('tocBtn').setAttribute('aria-expanded', 'false'); } };
 $('tocBtn').onclick = () => { const t = $('toc'); t.hidden = !t.hidden; $('tocBtn').setAttribute('aria-expanded', String(!t.hidden)); };
-
-$('zoomBtn').onclick = () => {
-  const s = spreadOf(cur), ps = [leftP(s), rightP(s)].filter(valid);
-  $('zWrap').innerHTML = ps.map(p => `<img src="${src(p)}" alt="Page ${p}" style="margin-bottom:14px;display:block">`).join('');
-  $('zoom').hidden = false; $('zoom').scrollTop = 0;
-};
-$('zClose').onclick = () => { $('zoom').hidden = true; };
 $('fsBtn').onclick = () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) {} };
 
 try { const s = +localStorage.getItem('dishaFlipPage'); if (valid(s)) cur = s; } catch (e) {}
-new ResizeObserver(() => { if (!busy) layout(); }).observe($('stage'));
-for (let i = 1; i <= N; i++) { const im = new Image(); im.src = src(i); }
+try { if (localStorage.getItem('dishaFlipStrip') === '1') { $('strip').hidden = false; $('stripBtn').setAttribute('aria-pressed', 'true'); } } catch (e) {}
+new ResizeObserver(() => { if (!busy) layout(); }).observe(stage);
 layout();
+// a short hint about zooming, shown for a few seconds the first times
+try {
+  const seen = +localStorage.getItem('dishaFlipHint') || 0;
+  if (seen < 3) {
+    localStorage.setItem('dishaFlipHint', seen + 1);
+    const h = $('hint'); h.textContent = tr('hint'); h.classList.remove('off');
+    setTimeout(() => h.classList.add('off'), 4500);
+  }
+} catch (e) {}
 }
 </script>
 </body>

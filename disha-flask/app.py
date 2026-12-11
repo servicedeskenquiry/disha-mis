@@ -1591,6 +1591,15 @@ def media():
 
 
 # ─────────────────────────────────────────────
+# User's Guide (flipbook + PDF, stored in static/guide/)
+# ─────────────────────────────────────────────
+@app.route("/guide")
+@login_required
+def guide():
+    return render_template("guide.html")
+
+
+# ─────────────────────────────────────────────
 # Files, health and API
 # ─────────────────────────────────────────────
 # The Media page shows many photos at once and each one is checked here, so

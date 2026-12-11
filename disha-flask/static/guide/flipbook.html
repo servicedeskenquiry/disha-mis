@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DISHA MIS User's Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE: calm, polished, client-ready
+   IDEA: a printed manual lying open on a desk, pages that really turn
+   PICTURE: the open book itself, as large as the screen allows
+   COLOUR and TYPE: DISHA deep green desk, white pages, gold accent; Inter
+   LAYOUT: slim top bar, book centred, controls and page strip below */
+:root{color-scheme:dark;--desk:#0b3420;--desk2:#0f4a2e;--ink:#eaf5ee;--muted:#a9cdb8;--gold:#d8a73b;--btn:rgba(255,255,255,.1)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 50% 35%,#1a6a42 0%,var(--desk2) 45%,var(--desk) 100%);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:10px max(3vw,14px);flex:none}
+header h1{font-size:16px;font-weight:700;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header h1 span{color:var(--muted);font-weight:400}
+.sp{flex:1}
+button,.btnlink{text-decoration:none;font:inherit;color:var(--ink);background:var(--btn);border:1px solid rgba(255,255,255,.16);border-radius:10px;min-height:40px;min-width:40px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,.btnlink:hover{background:rgba(255,255,255,.18)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+#stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:6px max(2vw,10px)}
+#book{position:relative;perspective:2600px}
+.pg{position:absolute;top:0;height:100%;background:#fff center/cover no-repeat;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.pg.l{left:0;width:50%;border-radius:6px 0 0 6px}
+.pg.r{right:0;width:50%;border-radius:0 6px 6px 0}
+.single .pg.r{width:100%;border-radius:6px}
+.pg.l::after,.pg.r::after{content:"";position:absolute;top:0;bottom:0;width:6%;pointer-events:none}
+.pg.l::after{right:0;background:linear-gradient(90deg,transparent,rgba(0,0,0,.18))}
+.pg.r::after{left:0;background:linear-gradient(270deg,transparent,rgba(0,0,0,.14))}
+.single .pg.r::after{display:none}
+.pg.empty{background:none;box-shadow:none}.pg.empty::after{display:none}
+.leaf{position:absolute;top:0;height:100%;width:50%;transform-style:preserve-3d;z-index:5;transition:transform .75s cubic-bezier(.45,.05,.3,1)}
+.single .leaf{width:100%}
+.leaf.fwd{right:0;transform-origin:left center}
+.leaf.back{left:0;transform-origin:right center}
+.single .leaf.back{left:0;transform-origin:left center}
+.face{position:absolute;inset:0;background:#fff center/cover no-repeat;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.face.b{transform:rotateY(180deg)}
+.face::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.25),transparent 40%);opacity:0;transition:opacity .75s}
+.leaf.go .face::after{opacity:1}
+.hot{position:absolute;top:0;bottom:0;width:50%;z-index:6;cursor:pointer}
+.hot.l{left:0}.hot.r{right:0}
+#bar{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px 6px}
+#count{min-width:110px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+#strip{flex:none;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px max(3vw,14px) 12px;scrollbar-width:thin}
+#strip button{flex:none;padding:0;width:44px;height:62px;border-radius:4px;background:#fff center/cover no-repeat;border:2px solid transparent;scroll-snap-align:center;opacity:.7}
+#strip button.on{border-color:var(--gold);opacity:1}
+#toc{position:absolute;right:max(3vw,14px);top:54px;z-index:20;background:#0d3d24;border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:8px;width:min(330px,92vw);max-height:70vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+#toc[hidden]{display:none}
+#toc button{width:100%;justify-content:flex-start;background:none;border:0;border-radius:8px;text-align:left;padding:6px 10px}
+#toc button:hover{background:rgba(255,255,255,.08)}
+#toc b{color:var(--gold);width:28px;flex:none}
+#toc small{margin-left:auto;color:var(--muted)}
+#zoom{position:fixed;inset:0;z-index:30;background:rgba(5,25,15,.92);overflow:auto;display:flex;justify-content:center;padding:56px 12px 24px}
+#zoom[hidden]{display:none}
+#zoom img{width:min(1100px,100%);height:auto;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#zoom button{position:fixed;top:10px;right:12px}
+#load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);z-index:8}
+.lbl{display:inline}
+.embedded #pdfBtn{display:none}
+@media(max-width:600px){.lbl{display:none}header h1 span{display:none}#strip button{width:36px;height:51px}}
+@media(prefers-reduced-motion:reduce){.leaf{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>DISHA MIS User's Guide <span>· Fisheries Data Management System</span></h1>
+  <div class="sp"></div>
+  <button id="tocBtn" aria-expanded="false" aria-controls="toc">☰ <span class="lbl" data-k="Contents">Contents</span></button>
+  <button id="zoomBtn" title="Zoom page">⤢ <span class="lbl" data-k="Zoom">Zoom</span></button>
+  <a id="pdfBtn" class="btnlink" href="DISHA-MIS-User-Guide.pdf" download="DISHA-MIS-User-Guide.pdf" title="Download PDF">⬇ <span class="lbl" data-k="Download PDF">Download PDF</span></a>
+  <button id="fsBtn" title="Full screen">⛶</button>
+</header>
+<div id="toc" hidden></div>
+<main id="stage">
+  <div id="book"><div id="load" data-k="Opening the guide…">Opening the guide…</div></div>
+</main>
+<div id="bar">
+  <button id="first" title="First page">⏮</button>
+  <button id="prev" title="Previous page (←)">‹ <span class="lbl" data-k="Previous">Previous</span></button>
+  <div id="count">1 / 37</div>
+  <button id="next" title="Next page (→)"><span class="lbl" data-k="Next">Next</span> ›</button>
+  <button id="last" title="Last page">⏭</button>
+</div>
+<nav id="strip" aria-label="Pages"></nav>
+<div id="zoom" hidden><button id="zClose">✕ <span data-k="Close">Close</span></button><div id="zWrap"></div></div>
+<script>
+{
+
+// Labels follow the language chosen in DISHA MIS (English / বাংলা / हिन्दी).
+const L = {
+  bn: {"Contents": "সূচিপত্র", "Zoom": "বড় করুন", "Download PDF": "PDF ডাউনলোড", "Previous": "আগের", "Next": "পরের", "Opening the guide…": "নির্দেশিকা খোলা হচ্ছে…", "Close": "বন্ধ করুন"},
+  hi: {"Contents": "विषय-सूची", "Zoom": "बड़ा करें", "Download PDF": "PDF डाउनलोड", "Previous": "पिछला", "Next": "अगला", "Opening the guide…": "मार्गदर्शिका खुल रही है…", "Close": "बंद करें"}
+};
+function applyLang() {
+  let l = 'en'; try { l = localStorage.getItem('disha_lang') || 'en'; } catch (e) {}
+  document.documentElement.lang = l;
+  document.querySelectorAll('[data-k]').forEach(el => { el.textContent = (L[l] || {})[el.dataset.k] || el.dataset.k; });
+}
+applyLang();
+addEventListener('storage', e => { if (e.key === 'disha_lang') applyLang(); });
+if (window.top !== window.self) document.body.classList.add('embedded');
+const N = 37, RATIO = 1557 / 1100;
+const src = i => `pages/p${String(i).padStart(2, '0')}.jpg`;
+const CH = [["", "Cover", 1], ["", "About DISHA & Bengal Partners", 2], ["", "Contents", 3],
+  ["01", "Introduction", 4], ["02", "Getting started", 6], ["03", "Roles and access", 10],
+  ["04", "The Dashboard", 12], ["05", "Submitting a report", 14], ["06", "The approval workflow", 18],
+  ["07", "All Reports and analytics", 22], ["08", "Filters and time periods", 25], ["09", "Issue tracking", 26],
+  ["10", "Export and downloads", 28], ["11", "Knowledge and media", 29], ["12", "Administration", 31],
+  ["13", "Languages and translation", 34], ["14", "FAQ and troubleshooting", 35], ["", "Back cover", 37]];
+const book = document.getElementById('book'), $ = id => document.getElementById(id);
+let single = false, cur = 1, busy = false;
+
+// spreads: [0,1], [2,3], ... [36,37]  (0 = empty left of cover)
+const spreadOf = p => single ? p : (p % 2 ? p - 1 : p);
+const leftP = s => single ? 0 : s, rightP = s => single ? s : s + 1;
+const valid = p => p >= 1 && p <= N;
+
+function layout() {
+  single = innerWidth < 760 || innerWidth < innerHeight * 0.9;
+  const st = $('stage'), aw = st.clientWidth - 20, ah = st.clientHeight - 12;
+  const pages = single ? 1 : 2;
+  let h = ah, w = h / RATIO * pages;
+  if (w > aw) { w = aw; h = w / pages * RATIO; }
+  book.style.width = w + 'px'; book.style.height = h + 'px';
+  book.classList.toggle('single', single);
+  render();
+}
+function pageEl(cls, p) {
+  const d = document.createElement('div');
+  d.className = 'pg ' + cls + (valid(p) ? '' : ' empty');
+  if (valid(p)) d.style.backgroundImage = `url(${src(p)})`;
+  return d;
+}
+function render() {
+  const s = spreadOf(cur);
+  book.innerHTML = '';
+  if (!single) book.append(pageEl('l', leftP(s)));
+  book.append(pageEl('r', rightP(s)));
+  const hl = document.createElement('div'); hl.className = 'hot l'; hl.onclick = prev;
+  const hr = document.createElement('div'); hr.className = 'hot r'; hr.onclick = next;
+  book.append(hl, hr);
+  const a = Math.max(1, leftP(s)), b = Math.min(N, rightP(s));
+  $('count').textContent = (single || a === b ? b : a + '–' + b) + ' / ' + N;
+  $('prev').disabled = $('first').disabled = s <= (single ? 1 : 0);
+  $('next').disabled = $('last').disabled = rightP(s) >= N;
+  document.querySelectorAll('#strip button').forEach((t, i) => {
+    const on = i + 1 >= a && i + 1 <= b; t.classList.toggle('on', on);
+    if (on && i + 1 === b) t.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
+  try { localStorage.setItem('dishaFlipPage', cur); } catch (e) {}
+}
+function flip(dir, target) {
+  if (busy) return;
+  const s = spreadOf(cur), step = single ? 1 : 2;
+  const ns = target != null ? spreadOf(target) : s + dir * step;
+  if (ns === s || (single ? !valid(ns) : (ns < 0 || ns > N))) return;
+  if (Math.abs(ns - s) > step || matchMedia('(prefers-reduced-motion: reduce)').matches) { cur = single ? ns : Math.max(1, ns); render(); return; }
+  busy = true;
+  const leaf = document.createElement('div');
+  leaf.className = 'leaf ' + (dir > 0 ? 'fwd' : 'back');
+  const fa = document.createElement('div'), fb = document.createElement('div');
+  fa.className = 'face'; fb.className = 'face b';
+  let fp, bp;
+  if (single) { fp = dir > 0 ? s : ns; bp = 0; }
+  else if (dir > 0) { fp = rightP(s); bp = leftP(ns); }
+  else { fp = leftP(s); bp = rightP(ns); }
+  if (valid(fp)) fa.style.backgroundImage = `url(${src(fp)})`;
+  if (valid(bp)) fb.style.backgroundImage = `url(${src(bp)})`; else fb.style.background = '#f4f7f5';
+  leaf.append(fa, fb);
+  // underlay shows destination pages
+  if (single) {
+    if (dir > 0) book.querySelector('.pg.r').style.backgroundImage = `url(${src(ns)})`;
+    else leaf.style.transform = 'rotateY(-180deg)';
+  } else if (dir > 0) {
+    const r = book.querySelector('.pg.r'); const p = rightP(ns);
+    r.classList.toggle('empty', !valid(p)); r.style.backgroundImage = valid(p) ? `url(${src(p)})` : '';
+  } else {
+    const l = book.querySelector('.pg.l'); const p = leftP(ns);
+    l.classList.toggle('empty', !valid(p)); l.style.backgroundImage = valid(p) ? `url(${src(p)})` : '';
+  }
+  book.append(leaf);
+  leaf.getBoundingClientRect();
+  leaf.classList.add('go');
+  if (single) leaf.style.transform = dir > 0 ? 'rotateY(-180deg)' : 'rotateY(0deg)';
+  else leaf.style.transform = dir > 0 ? 'rotateY(-180deg)' : 'rotateY(180deg)';
+  let done = false;
+  const end = () => { if (done) return; done = true; cur = single ? ns : Math.max(1, ns); busy = false; render(); };
+  leaf.addEventListener('transitionend', end, { once: true });
+  setTimeout(end, 1000);
+}
+const next = () => flip(1), prev = () => flip(-1);
+const go = p => { if (valid(p) && spreadOf(p) !== spreadOf(cur)) flip(p > cur ? 1 : -1, p); };
+
+$('next').onclick = next; $('prev').onclick = prev;
+$('first').onclick = () => go(1); $('last').onclick = () => go(N);
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') next();
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') prev();
+  else if (e.key === 'Escape') { $('zoom').hidden = true; $('toc').hidden = true; }
+});
+let sx = null;
+book.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+book.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) dx < 0 ? next() : prev(); sx = null; });
+
+$('strip').innerHTML = Array.from({ length: N }, (_, i) => `<button aria-label="Page ${i + 1}" style="background-image:url(${src(i + 1)})" data-p="${i + 1}"></button>`).join('');
+$('strip').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.p); };
+
+$('toc').innerHTML = CH.map(([n, t, p]) => `<button data-p="${p}"><b>${n}</b>${t}<small>p. ${p}</small></button>`).join('');
+$('toc').onclick = e => { const b = e.target.closest('button'); if (b) { go(+b.dataset.p); $('toc').hidden = true; $('tocBtn').setAttribute('aria-expanded', 'false'); } };
+$('tocBtn').onclick = () => { const t = $('toc'); t.hidden = !t.hidden; $('tocBtn').setAttribute('aria-expanded', String(!t.hidden)); };
+
+$('zoomBtn').onclick = () => {
+  const s = spreadOf(cur), ps = [leftP(s), rightP(s)].filter(valid);
+  $('zWrap').innerHTML = ps.map(p => `<img src="${src(p)}" alt="Page ${p}" style="margin-bottom:14px;display:block">`).join('');
+  $('zoom').hidden = false; $('zoom').scrollTop = 0;
+};
+$('zClose').onclick = () => { $('zoom').hidden = true; };
+$('fsBtn').onclick = () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) {} };
+
+try { const s = +localStorage.getItem('dishaFlipPage'); if (valid(s)) cur = s; } catch (e) {}
+new ResizeObserver(() => { if (!busy) layout(); }).observe($('stage'));
+for (let i = 1; i <= N; i++) { const im = new Image(); im.src = src(i); }
+layout();
+}
+</script>
+</body>
+</html>

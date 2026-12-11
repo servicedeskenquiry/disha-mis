@@ -795,4 +795,10 @@ const BN = {
 "Last quarter": "গত ত্রৈমাসিক",
 "This half-year": "এই অর্ধবর্ষ",
 "Last half-year": "গত অর্ধবর্ষ",
+// Phase 10: User's Guide page
+"Help": "সহায়তা",
+"User's Guide": "ব্যবহারকারী নির্দেশিকা",
+"Download PDF": "PDF ডাউনলোড",
+"Open in new tab": "নতুন ট্যাবে খুলুন",
+"Turn the pages to read the guide. Use Contents to jump to a chapter, or download the PDF to keep or print it.": "পাতা উল্টে নির্দেশিকা পড়ুন। কোনো অধ্যায়ে যেতে সূচিপত্র ব্যবহার করুন, অথবা রাখতে বা প্রিন্ট করতে PDF ডাউনলোড করুন।",
 };

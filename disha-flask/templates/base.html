@@ -81,6 +81,10 @@
           <span class="nav-icon">💾</span><span data-t>Backup & Restore</span>
         </a>
         {% endif %}
+        <div class="nav-section" data-t>Help</div>
+        <a class="nav-item {% if request.endpoint == 'guide' %}active{% endif %}" href="{{ url_for('guide') }}">
+          <span class="nav-icon">📖</span><span data-t>User's Guide</span>
+        </a>
       {% else %}
         <div class="nav-section" data-t>Public</div>
         <a class="nav-item {% if request.endpoint == 'reports' %}active{% endif %}" href="{{ url_for('reports') }}">
@@ -100,6 +104,10 @@
           <span class="nav-icon">🖼️</span><span data-t>Gallery</span>
         </a>
         {% endif %}
+        <div class="nav-section" data-t>Help</div>
+        <a class="nav-item {% if request.endpoint == 'guide' %}active{% endif %}" href="{{ url_for('guide') }}">
+          <span class="nav-icon">📖</span><span data-t>User's Guide</span>
+        </a>
         <div class="nav-section" data-t>Requires Login</div>
         <div class="nav-item locked" onclick="lock('Log in to submit activity reports.')">
           <span class="nav-icon">📝</span><span data-t>Submit Report</span><span class="lock-icon">🔒</span>

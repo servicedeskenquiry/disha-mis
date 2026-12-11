@@ -1,3 +1,11 @@
+# Phase 10: User's Guide inside the MIS (11.12.2026)
+
+No SQL. Includes Phase 9 (News Items / Gallery labels).
+
+- New page **User's Guide** (`/guide`, left menu under **Help**, for everyone who is logged in or browsing as guest). Shows the 37-page guide as a page-turning flipbook (Contents, Zoom, full screen, page strip) with **Download PDF** and **Open in new tab**.
+- Files live in `static/guide/`: `flipbook.html`, `pages/p01.jpg`–`p37.jpg`, `DISHA-MIS-User-Guide.pdf`. No outside link is needed. If the guide changes, replace these files.
+- Flipbook buttons follow the chosen language (English / বাংলা / हिन्दी); new labels added to `i18n_bn.js` and `i18n_hi.js`.
+
 # Phase 8: client review "Comments and Suggestions on the MIS" (18.11.2026)
 
 Run `supabase_phase8.sql` in the Supabase SQL Editor **before** uploading this code (and `supabase_phase6.sql` first if Phase 6 was never installed).

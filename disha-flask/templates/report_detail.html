@@ -55,7 +55,7 @@
   </div>
 
   <div class="detail-meta">
-    <div class="meta-item"><div class="meta-label" data-t>{{ 'Districts' if report.districts|length > 1 else 'District' }}</div><div class="meta-value">{{ report|districts }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>{{ 'Districts / Regions' if report.districts|length > 1 else 'District / Region' }}</div><div class="meta-value">{{ report|districts }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>Type</div><div class="meta-value" data-t>{{ C.REPORT_TYPE_LABEL[report.rtype] }}</div></div>
     <div class="meta-item"><div class="meta-label" data-t>{{ 'Date' if report.rtype == 'daily' else 'Period' }}</div><div class="meta-value">{{ report.period }}</div></div>
     {% if report.block or report.gp or report.village %}
@@ -137,7 +137,7 @@
 <div class="card">
   <div class="card-title">
     <span data-t>🔗 Daily reports in this period</span>
-    <small class="muted">{{ report.period }} · {% if C.HEAD_OFFICE in report.districts %}<span data-t>all districts</span>{% else %}{{ report|districts }}{% endif %}</small>
+    <small class="muted">{{ report.period }} · {% if C.HEAD_OFFICE in report.districts %}<span data-t>all districts</span>{% else %}{{ report|districts }}{% for rg in report.districts if rg in C.REGIONS %} ({{ C.REGIONS[rg]|length }} <span data-t>districts</span>){% endfor %}{% endif %}</small>
   </div>
   {% if linked %}
   <div class="linked-stats mini-stats">
@@ -161,6 +161,25 @@
   </details>
   {% else %}
   <div class="empty" style="padding:6px 0" data-t>No daily reports were entered for this district and period.</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- OUTCOMES linked to this report (client suggestions 24.12.2026, part B) -->
+{% if outcomes or session.get('mode') == 'admin' %}
+<div class="card">
+  <div class="card-title">
+    <span data-t>🎯 Outcomes of this activity</span>
+    {% if session.get('mode') == 'admin' %}<a class="btn btn-secondary btn-sm" href="{{ url_for('library_new', kind='outcome', refs=report.id, district=report.district) }}">＋ <span data-t>Record an outcome</span></a>{% endif %}
+  </div>
+  {% if outcomes %}
+  <ul class="link-list">
+    {% for o in outcomes %}
+    <li><a href="{{ url_for('library_item', kind='outcome', item_id=o.id) }}">{{ o.title }}</a> · <span data-t>{{ o.data.get('area', '') }}</span>{% if o.data.get('people_benefited') %} · {{ o.data.people_benefited }} <span data-t>benefited</span>{% endif %}{% if o.item_date %} · {{ o.item_date|dt }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty" style="padding:6px 0" data-t>No outcome recorded yet. This report records the activity (output); record the change or benefit that resulted as an outcome.</div>
   {% endif %}
 </div>
 {% endif %}

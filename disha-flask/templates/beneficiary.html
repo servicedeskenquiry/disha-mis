@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title_suffix %} – {{ p.code }}{% endblock %}
+{% block topbar_title %}<span data-t>Beneficiary & Welfare Support</span>{% endblock %}
+
+{% block content %}
+<div class="list-head">
+  <div class="btn-group" style="margin:0">
+    <a href="{{ url_for('beneficiaries') }}" class="btn btn-secondary btn-sm" data-t>← Back to list</a>
+    {% if can_change %}<a href="{{ url_for('beneficiary_edit', person_id=p.id) }}" class="btn btn-secondary btn-sm">✏️ <span data-t>Edit profile</span></a>{% endif %}
+    <a href="{{ url_for('benefit_new', person_id=p.id) }}" class="btn btn-primary btn-sm">＋ <span data-t>Add Benefit</span></a>
+  </div>
+  <div class="btn-group" style="margin:0">
+    {% if can_download %}
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('beneficiaries_download', fmt='xlsx', id=p.id) }}">Excel</a>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('beneficiaries_download', fmt='pdf', id=p.id) }}">PDF</a>
+    {% endif %}
+    {% if is_admin %}
+    <form method="POST" action="{{ url_for('beneficiary_delete', person_id=p.id) }}" onsubmit="return confirm(tr('Delete this beneficiary and all their benefit records? This cannot be undone.'))">
+      <button type="submit" class="btn btn-reject btn-sm" data-t>🗑 Delete</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="form-head">
+    <div>
+      <div style="font-size:15px;font-weight:600">👤 {{ p.name }} <span class="muted" style="font-weight:500">· {{ p.code }}</span></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px"><span data-t>{{ p.occupation }}</span>{% if p.village %} · {{ p.village }}{% endif %} · <span data-t>{{ p.district }}</span></div>
+    </div>
+  </div>
+  <div class="linked-stats mini-stats">
+    <div class="mini-stat big"><b>{{ p.n_received }}</b><span data-t>Benefits received</span></div>
+    <div class="mini-stat"><b>{{ p.n_benefits }}</b><span data-t>Benefit records</span></div>
+    <div class="mini-stat"><b>₹{{ money(p.received_value) }}</b><span data-t>Value received</span></div>
+  </div>
+  <div class="sec-div" data-t>1. Beneficiary Profile</div>
+  <div class="detail-meta">
+    <div class="meta-item"><div class="meta-label" data-t>Beneficiary ID</div><div class="meta-value">{{ p.code }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Registration number</div><div class="meta-value">{{ p.reg_no or '—' }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Age and gender</div><div class="meta-value">{{ p.age or '—' }}{% if p.gender %} · <span data-t>{{ p.gender }}</span>{% endif %}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Contact number</div><div class="meta-value">{{ p.phone or '—' }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>District</div><div class="meta-value" data-t>{{ p.district }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Block</div><div class="meta-value">{{ p.block or '—' }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Gram Panchayat</div><div class="meta-value">{{ p.gp or '—' }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Village</div><div class="meta-value">{{ p.village or '—' }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Primary occupation</div><div class="meta-value" data-t>{{ p.occupation }}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Member of</div><div class="meta-value">{% for m in p.memberships %}<span class="tag" data-t>{{ m }}</span>{% endfor %}{% if p.membership_other %}<span class="tag">{{ p.membership_other }}</span>{% endif %}{% if not p.memberships and not p.membership_other %}—{% endif %}</div></div>
+    <div class="meta-item"><div class="meta-label" data-t>Added by</div><div class="meta-value">{{ p.created_by_name }} · {{ p.created_at|dt }}</div></div>
+  </div>
+  {% if p.remarks %}<div class="sec-div" data-t>Remarks</div><div class="prose">{{ p.remarks }}</div>{% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">
+    <span data-t>🎁 Benefits received or applied for</span>
+    <a href="{{ url_for('benefit_new', person_id=p.id) }}" class="btn btn-primary btn-sm">＋ <span data-t>Add Benefit</span></a>
+  </div>
+  {% for b in p.benefits|sort(attribute='id', reverse=true) %}
+  <div class="queue-item" id="benefit-{{ b.id }}" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
+      <div>
+        <div style="font-weight:600">{{ b.scheme or b.institution }}</div>
+        <div class="muted" style="font-size:12px">{% if b.scheme and b.institution %}{{ b.institution }} · {% endif %}<span data-t>{{ b.sector }}</span>{% if b.level %} · <span data-t>{{ b.level }}</span>{% endif %}</div>
+      </div>
+      <span class="pill {{ 'pill-approved' if b.status in C.RECEIVED_STATUSES else ('pill-rejected' if b.status == 'Rejected' else 'pill-pending') }}" data-t>{{ b.status }}</span>
+    </div>
+    <div class="detail-meta" style="margin-top:8px">
+      {% if b.category %}<div class="meta-item"><div class="meta-label" data-t>Category of benefit</div><div class="meta-value" data-t>{{ b.category }}</div></div>{% endif %}
+      {% if b.nature %}<div class="meta-item"><div class="meta-label" data-t>Nature of support</div><div class="meta-value" data-t>{{ b.nature }}</div></div>{% endif %}
+      {% if b.amount %}<div class="meta-item"><div class="meta-label" data-t>Amount / value</div><div class="meta-value">₹{{ money(b.amount) }}</div></div>{% endif %}
+      {% if b.quantity %}<div class="meta-item"><div class="meta-label" data-t>Quantity / material received</div><div class="meta-value">{{ b.quantity }}</div></div>{% endif %}
+      {% if b.applied_date %}<div class="meta-item"><div class="meta-label" data-t>Date applied</div><div class="meta-value">{{ b.applied_date|dt }}</div></div>{% endif %}
+      {% if b.benefit_date %}<div class="meta-item"><div class="meta-label" data-t>Date received</div><div class="meta-value">{{ b.benefit_date|dt }}</div></div>{% endif %}
+      {% if b.verification %}<div class="meta-item"><div class="meta-label" data-t>Field verification</div><div class="meta-value"><span data-t>{{ b.verification }}</span>{% if b.verified_by %} · {{ b.verified_by }}{% endif %}{% if b.verified_on %} · {{ b.verified_on|dt }}{% endif %}</div></div>{% endif %}
+    </div>
+    {% if b.remarks %}<div class="prose" style="margin-top:6px">{{ b.remarks }}</div>{% endif %}
+    {% if b.attachments %}
+    <div class="fpg" style="margin-top:8px">
+      {% for f in b.attachments %}
+      <a class="fp" href="{{ file_url(f) }}" target="_blank" rel="noopener" title="{{ f.name }}">
+        {% if (f.type or '').startswith('image/') %}<img src="{{ file_url(f) }}" alt="{{ f.name }}" loading="lazy">
+        {% else %}<div class="ficon">{{ '📄' if 'pdf' in (f.type or '') else '📝' }}</div>{% endif %}
+        <div class="fname">{% for dt in C.BENEFIT_DOC_TYPES if dt.key == f.category %}<small class="muted" data-t>{{ dt.label }}</small><br>{% endfor %}{{ f.name }}</div>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="muted" style="font-size:11px;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span><span data-t>Record no.</span> {{ b.id }} · <span data-t>Added by</span> {{ b.created_by_name }} · {{ b.created_at|dt }}</span>
+      {% if can_change_benefit(b) %}<a href="{{ url_for('benefit_edit', benefit_id=b.id) }}" data-t>✏️ Edit</a>{% endif %}
+      {% if is_admin or b.created_by == session.get('username') %}
+      <form method="POST" action="{{ url_for('benefit_delete', benefit_id=b.id) }}" style="display:inline" onsubmit="return confirm(tr('Delete this benefit record? This cannot be undone.'))">
+        <button type="submit" class="link-btn" data-t>🗑 Delete</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="empty" style="padding:6px 0" data-t>No benefits recorded yet. Press Add Benefit for each benefit received or applied for.</div>
+  {% endfor %}
+</div>
+
+{% if p.history and is_admin %}
+<div class="card">
+  <div class="card-title" data-t>🕑 History</div>
+  <ul class="history">
+    {% for h in p.history|reverse %}
+    <li><strong data-t>{{ h.action }}</strong> · {{ h.by }}{% if h.role %} (<span data-t>{{ h.role }}</span>){% endif %} · <span class="h-when">{{ h.at|dt(true) }}</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

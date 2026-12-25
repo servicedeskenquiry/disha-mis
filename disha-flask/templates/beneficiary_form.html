@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title_suffix %} – {{ 'Edit ' ~ person.code if person else 'Add Beneficiary' }}{% endblock %}
+{% block topbar_title %}<span data-t>Beneficiary & Welfare Support</span>{% endblock %}
+
+{% block content %}
+<div class="page-sub">
+  <a href="{{ url_for('beneficiary_view', person_id=person.id) if person else url_for('beneficiaries') }}" data-t>← Back</a>
+</div>
+
+{% if similar %}
+<div class="dup-box card">
+  <div class="card-title" data-t>⚠ Is this the same person?</div>
+  <div class="hint" style="margin-top:0" data-t>These people are already in the database with the same name and village, or the same phone number. To avoid a duplicate, open the person and add the benefit there.</div>
+  <ul class="link-list">
+    {% for o in similar %}
+    <li><a href="{{ url_for('beneficiary_view', person_id=o.id) }}" target="_blank">{{ o.code }} {{ o.name }}</a> · {{ o.age or '' }} <span data-t>{{ o.gender }}</span> · {{ o.village }} · <span data-t>{{ o.district }}</span>{% if o.phone %} · {{ o.phone }}{% endif %} · {{ o.n_benefits }} <span data-t>benefit records</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title"><span>👤 <span data-t>{{ 'Edit Beneficiary' if person else 'Add Beneficiary' }}</span>{% if person %} · {{ person.code }}{% endif %}</span></div>
+  {% if not person %}<div class="hint" style="margin-top:-4px" data-t>Each person is added once and gets a unique Beneficiary ID. Search the list first; if the person is already there, open them and add the new benefit.</div>{% endif %}
+  <form method="POST" id="ben-form">
+    <div class="sec-div" data-t>1. Beneficiary Profile</div>
+    <div class="form-grid">
+      <div class="fg2"><label for="b-name"><span data-t>Name of beneficiary</span> *</label>
+        <input id="b-name" name="name" required maxlength="200" value="{{ V.get('name', '') }}"></div>
+      <div class="fg2"><label for="b-reg" data-t>Registration number (NFDP / other, if any)</label>
+        <input id="b-reg" name="reg_no" maxlength="100" value="{{ V.get('reg_no', '') }}"></div>
+      <div class="fg2"><label for="b-age" data-t>Age</label>
+        <input id="b-age" name="age" type="number" min="1" max="119" value="{{ V.get('age') or '' }}"></div>
+      <div class="fg2"><label for="b-gender" data-t>Gender</label>
+        <select id="b-gender" name="gender">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.GENDERS %}<option value="{{ o }}" {% if V.get('gender') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="b-phone" data-t>Contact number (if available)</label>
+        <input id="b-phone" name="phone" type="tel" maxlength="30" value="{{ V.get('phone', '') }}"></div>
+      <div class="fg2"><label for="b-occ"><span data-t>Primary occupation</span> *</label>
+        <select id="b-occ" name="occupation" required>
+          <option value="" data-t>— Select —</option>
+          {% for o in C.OCCUPATIONS %}<option value="{{ o }}" {% if V.get('occupation') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="b-district"><span data-t>District</span> *</label>
+        <select id="b-district" name="district" required onchange="fillPlaces()">
+          <option value="" data-t>— Select —</option>
+          {% for d in C.DISTRICTS %}<option value="{{ d }}" {% if V.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="b-block" data-t>Block</label>
+        <input id="b-block" name="block" list="dl-block" maxlength="120" value="{{ V.get('block', '') }}"></div>
+      <div class="fg2"><label for="b-gp" data-t>Gram Panchayat</label>
+        <input id="b-gp" name="gp" list="dl-gp" maxlength="120" value="{{ V.get('gp', '') }}"></div>
+      <div class="fg2"><label for="b-village" data-t>Village</label>
+        <input id="b-village" name="village" list="dl-village" maxlength="120" value="{{ V.get('village', '') }}"></div>
+      <datalist id="dl-block"></datalist><datalist id="dl-gp"></datalist><datalist id="dl-village"></datalist>
+    </div>
+    <div class="sec-div" data-t>Membership in collectives</div>
+    <div class="check-grid">
+      {% for m in C.COLLECTIVES %}<label><input type="checkbox" name="memberships" value="{{ m }}" {% if m in (V.get('memberships') or []) %}checked{% endif %}> <span data-t>{{ m }}</span></label>{% endfor %}
+    </div>
+    <div class="form-grid">
+      <div class="fg2"><label for="b-mo" data-t>Name of the collective / other collective</label>
+        <input id="b-mo" name="membership_other" maxlength="200" value="{{ V.get('membership_other', '') }}"></div>
+      <div class="fg2 full"><label for="b-remarks" data-t>Remarks</label>
+        <textarea id="b-remarks" name="remarks" style="min-height:55px">{{ V.get('remarks', '') }}</textarea></div>
+    </div>
+    {% if similar %}
+    <label class="p-check" style="margin-top:10px"><input type="checkbox" name="confirm_new" value="1"> <span data-t>I have checked: this is a different person. Save as a new beneficiary.</span></label>
+    {% endif %}
+    <div class="btn-group" style="margin-top:16px">
+      <button type="submit" class="btn btn-primary">💾 <span data-t>{{ 'Save Changes' if person else 'Save Beneficiary' }}</span></button>
+      <a href="{{ url_for('beneficiary_view', person_id=person.id) if person else url_for('beneficiaries') }}" class="btn btn-secondary" data-t>Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const PLACES = {{ places|tojson }};
+function fillPlaces() {
+  const d = document.getElementById('b-district').value;
+  const p = PLACES[d] || {};
+  for (const k of ['block', 'gp', 'village']) {
+    const dl = document.getElementById('dl-' + k);
+    dl.innerHTML = '';
+    for (const v of (p[k] || [])) { const o = document.createElement('option'); o.value = v; dl.appendChild(o); }
+  }
+}
+document.addEventListener('DOMContentLoaded', fillPlaces);
+</script>
+{% endblock %}

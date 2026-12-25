@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title_suffix %} – Beneficiary & Welfare Support{% endblock %}
+{% block topbar_title %}<span data-t>Beneficiary & Welfare Support</span>{% endblock %}
+
+{% block content %}
+<div class="list-head">
+  <div class="page-sub" style="margin:0" data-t>Fishers and fish workers who receive benefits, assistance and services from government departments, NGOs and other institutions. One profile per person; every benefit is a separate record.</div>
+  <a href="{{ url_for('beneficiary_new') }}" class="btn btn-primary btn-sm">＋ <span data-t>Add Beneficiary</span></a>
+</div>
+
+<div class="kpi-row">
+  <a class="kpi" href="{{ url_for('beneficiaries', view='people', **args) }}" style="--kpi:#1a7a4a"><span class="kpi-value">{{ totals.people }}</span><span class="kpi-label" data-t>Unique beneficiaries</span>{% if totals.women %}<span class="kpi-note">{{ totals.women }} <span data-t>women</span></span>{% endif %}</a>
+  <a class="kpi" href="{{ url_for('beneficiaries', view='benefits', **args) }}" style="--kpi:#1a5fa8"><span class="kpi-value">{{ totals.records }}</span><span class="kpi-label" data-t>Benefit records</span></a>
+  <a class="kpi" href="{{ url_for('beneficiaries', view='benefits', **dict(args, status='Fully received')) }}" style="--kpi:#2d9e65"><span class="kpi-value">{{ totals.received }}</span><span class="kpi-label" data-t>Benefits received</span><span class="kpi-note">{{ totals.people_received }} <span data-t>people</span></span></a>
+  <a class="kpi" href="{{ url_for('beneficiaries', view='people', **dict(args, multiple='1')) }}" style="--kpi:#8e44ad"><span class="kpi-value">{{ totals.multiple }}</span><span class="kpi-label" data-t>People with 2+ benefits</span></a>
+  <a class="kpi" href="{{ url_for('beneficiaries', view='benefits', **dict(args, status='Applied / Pending')) }}" style="--kpi:#e67e00"><span class="kpi-value">{{ totals.pending }}</span><span class="kpi-label" data-t>Pending / not yet received</span></a>
+  <div class="kpi" style="--kpi:#0d3d24"><span class="kpi-value">₹{{ money(totals.value) }}</span><span class="kpi-label" data-t>Value received</span></div>
+</div>
+
+<div class="subtabs">
+  <a href="{{ url_for('beneficiaries', view='people', **args) }}" class="subtab {% if view == 'people' %}active{% endif %}">👤 <span data-t>Beneficiaries</span></a>
+  <a href="{{ url_for('beneficiaries', view='benefits', **args) }}" class="subtab {% if view == 'benefits' %}active{% endif %}">🎁 <span data-t>Benefit records</span></a>
+  <a href="{{ url_for('beneficiaries', view='coverage', **args) }}" class="subtab {% if view == 'coverage' %}active{% endif %}">📊 <span data-t>Coverage (scheme-wise, institution-wise)</span></a>
+</div>
+
+<form method="GET" class="filter-form">
+  <input type="hidden" name="view" value="{{ view }}">
+  <select name="district" aria-label="District">
+    <option value="" data-t>All districts</option>
+    {% for d in C.DISTRICTS %}<option value="{{ d }}" {% if f.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
+  </select>
+  <select name="occupation" aria-label="Occupation">
+    <option value="" data-t>All occupations</option>
+    {% for o in C.OCCUPATIONS %}<option value="{{ o }}" {% if f.get('occupation') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <select name="gender" aria-label="Gender">
+    <option value="" data-t>All genders</option>
+    {% for o in C.GENDERS %}<option value="{{ o }}" {% if f.get('gender') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <select name="collective" aria-label="Collective">
+    <option value="" data-t>Any collective</option>
+    {% for o in C.COLLECTIVES %}<option value="{{ o }}" {% if f.get('collective') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <select name="sector" aria-label="Government / Non-Government / CSR">
+    <option value="" data-t>Govt. / Non-Govt. / CSR</option>
+    {% for o in C.BENEFIT_SECTORS %}<option value="{{ o }}" {% if f.get('sector') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <select name="category" aria-label="Category of benefit">
+    <option value="" data-t>All categories</option>
+    {% for o in C.BENEFIT_CATEGORIES %}<option value="{{ o }}" {% if f.get('category') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <select name="nature" aria-label="Nature of support">
+    <option value="" data-t>Any nature of support</option>
+    {% for o in C.BENEFIT_NATURES %}<option value="{{ o }}" {% if f.get('nature') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="Status">
+    <option value="" data-t>Any status</option>
+    {% for o in C.BENEFIT_STATUSES %}<option value="{{ o }}" {% if f.get('status') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+  </select>
+  <input type="text" name="scheme" list="scheme-list" value="{{ f.get('scheme', '') }}" placeholder="Scheme" data-tp aria-label="Scheme">
+  <datalist id="scheme-list">{% for s in schemes %}<option value="{{ s }}">{% endfor %}</datalist>
+  {% with date_from=f.get('date_from'), date_to=f.get('date_to'), no_apply=True %}{% include '_period.html' %}{% endwith %}
+  <input type="search" name="q" value="{{ f.get('q', '') }}" placeholder="Name, ID, phone, village…" data-tp aria-label="Search">
+  {% if f.get('multiple') %}<input type="hidden" name="multiple" value="1">{% endif %}
+  <button type="submit" class="btn btn-primary btn-sm" data-t>Filter</button>
+  {% if filtered %}<a href="{{ url_for('beneficiaries', view=view) }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
+</form>
+
+<div class="list-head">
+  <div class="page-sub" style="margin:0">
+    {% if view == 'benefits' %}{{ benefits|length }} <span data-t>benefit records</span>
+    {% else %}{{ people|length }} <span data-t>of</span> {{ total_people }} <span data-t>beneficiaries</span>{% endif %}
+    {% if f.get('multiple') %} · <span data-t>only people with 2+ benefits</span>{% endif %}
+    {% if f.get('date_from') or f.get('date_to') %} · <span data-t>dates: received, or applied if not yet received</span>{% endif %}
+  </div>
+  {% if can_download %}
+  <div class="export-btns">
+    <span data-t>Download</span>:
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('beneficiaries_download', fmt='xlsx', **args) }}">Excel</a>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('beneficiaries_download', fmt='pdf', **args) }}">PDF</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if view == 'people' %}
+<div class="card" style="padding:0;overflow:hidden">
+  <div class="table-scroll">
+  <table>
+    <thead><tr>
+      <th data-t>ID</th><th data-t>Name</th><th data-t>Age / gender</th><th data-t>Occupation</th>
+      <th data-t>Village, GP, Block</th><th data-t>District</th><th class="tc" data-t>Benefits</th><th class="tc" data-t>Received</th><th class="tc" data-t>Value (₹)</th>
+    </tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr class="clickable" onclick="window.location='{{ url_for('beneficiary_view', person_id=p.id) }}'">
+        <td><strong>{{ p.code }}</strong>{% if p.reg_no %}<br><small class="muted">{{ p.reg_no }}</small>{% endif %}</td>
+        <td>{{ p.name }}</td>
+        <td>{{ p.age or '' }}{% if p.age and p.gender %} · {% endif %}<span data-t>{{ p.gender }}</span></td>
+        <td data-t>{{ p.occupation }}</td>
+        <td>{{ [p.village, p.gp, p.block]|select|join(', ') }}</td>
+        <td data-t>{{ p.district }}</td>
+        <td class="tc">{{ p.n_benefits }}</td>
+        <td class="tc">{% if p.n_received > 1 %}<strong style="color:#8e44ad">{{ p.n_received }}</strong>{% else %}{{ p.n_received }}{% endif %}</td>
+        <td class="tc">{{ money(p.received_value) if p.received_value else '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="empty" data-t>No beneficiaries found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% elif view == 'benefits' %}
+<div class="card" style="padding:0;overflow:hidden">
+  <div class="table-scroll">
+  <table>
+    <thead><tr>
+      <th data-t>Beneficiary</th><th data-t>Scheme / programme</th><th data-t>Institution</th><th data-t>Type of support</th>
+      <th data-t>Category</th><th data-t>Nature</th><th class="tc" data-t>Amount (₹)</th><th data-t>Date</th><th data-t>Status</th>
+    </tr></thead>
+    <tbody>
+    {% for b in benefits %}
+      <tr class="clickable" onclick="window.location='{{ url_for('beneficiary_view', person_id=b.beneficiary_id) }}#benefit-{{ b.id }}'">
+        <td><strong>{{ b.person.code }}</strong><br>{{ b.person.name }}</td>
+        <td>{{ b.scheme }}</td>
+        <td>{{ b.institution }}</td>
+        <td><span data-t>{{ b.sector }}</span>{% if b.level %}<br><small class="muted" data-t>{{ b.level }}</small>{% endif %}</td>
+        <td data-t>{{ b.category }}</td>
+        <td data-t>{{ b.nature }}</td>
+        <td class="tc">{{ money(b.amount) if b.amount else '—' }}</td>
+        <td>{{ (b.benefit_date or b.applied_date)|dt }}</td>
+        <td><span class="pill {{ 'pill-approved' if b.status in C.RECEIVED_STATUSES else ('pill-rejected' if b.status == 'Rejected' else 'pill-pending') }}" data-t>{{ b.status }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="empty" data-t>No benefit records found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% else %}
+{% set labels = {'scheme': 'Scheme-wise coverage', 'institution': 'Institution-wise coverage', 'sector': 'Government / Non-Government / CSR', 'category': 'By category of benefit', 'nature': 'By nature of support', 'status': 'By application / delivery status', 'district': 'District-wise coverage', 'occupation': 'By occupation', 'gender': 'By gender'} %}
+{% for key in ['scheme', 'institution', 'sector', 'category', 'nature', 'status', 'district', 'occupation', 'gender'] %}
+<div class="card" style="padding:0;overflow:hidden">
+  <div class="card-title" style="padding:12px 14px 0" data-t>{{ labels[key] }}</div>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th></th><th class="tc" data-t>Records</th><th class="tc" data-t>Unique beneficiaries</th><th class="tc" data-t>Received</th><th class="tc" data-t>People who received</th><th class="tc" data-t>Pending</th><th class="tc" data-t>Value received (₹)</th></tr></thead>
+    <tbody>
+    {% for e in cov[key] %}
+      <tr><td data-t>{{ e.name }}</td><td class="tc">{{ e.records }}</td><td class="tc">{{ e.people }}</td><td class="tc">{{ e.received }}</td><td class="tc">{{ e.received_people }}</td><td class="tc">{{ e.pending }}</td><td class="tc">{{ money(e.value) if e.value else '—' }}</td></tr>
+    {% else %}
+      <tr><td colspan="7" class="empty" data-t>No benefit records found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endfor %}
+<div class="card">
+  <div class="card-title" data-t>Beneficiaries receiving multiple benefits</div>
+  {% if cov.multiple %}
+  <ul class="link-list">
+    {% for p in cov.multiple %}
+    <li><a href="{{ url_for('beneficiary_view', person_id=p.id) }}">{{ p.code }} {{ p.name }}</a> · <span data-t>{{ p.district }}</span>{% if p.village %} · {{ p.village }}{% endif %} · {{ p.n_received }} <span data-t>benefits received</span>{% if p.received_value %} · ₹{{ money(p.received_value) }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty" style="padding:6px 0" data-t>Nobody has received more than one benefit yet.</div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

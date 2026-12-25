@@ -49,8 +49,19 @@ DISTRICTS = [
     "Alipurduar",
 ]
 HEAD_OFFICE = "Head Office"
-# Periodic reports may also be filed by Head Office
-PERIODIC_DISTRICTS = DISTRICTS + [HEAD_OFFICE]
+# Regions (client suggestions 24.12.2026, A.4): monthly, quarterly,
+# half-yearly and yearly reports can be filed for a whole region. A region
+# report is linked to the daily reports of the districts listed here.
+REGIONS = {
+    "South Bengal": [
+        "South 24 Parganas", "North 24 Parganas", "Howrah", "Hooghly", "Nadia",
+        "Purba Medinipur", "Purba Medinipur – Vendor", "Paschim Medinipur",
+        "Jhargram", "Murshidabad",
+    ],
+}
+REGION_NAMES = list(REGIONS)
+# Periodic reports may also be filed for a region or by Head Office
+PERIODIC_DISTRICTS = DISTRICTS + REGION_NAMES + [HEAD_OFFICE]
 
 # ─────────────────────────────────────────────
 # Report types (same names used everywhere in the system)
@@ -230,11 +241,15 @@ PARTICIPANT_CATEGORIES = [
     {"key": "men",          "label": "Men"},
     {"key": "fisher",       "label": "Fisher"},
     {"key": "fish_workers", "label": "Fish Workers"},
+    {"key": "fish_vendors", "label": "Fish Vendor"},
     {"key": "fish_farmers", "label": "Fish Farmers"},
     {"key": "leaders",      "label": "Leaders"},
     {"key": "organisers",   "label": "Organisers"},
     {"key": "experts",      "label": "Experts"},
-    {"key": "others",       "label": "Others"},
+    # Client suggestions 24.12.2026: "Others" became "Other Fish Workers";
+    # any occupation not listed above goes here. The key stays "others" so
+    # older reports keep their numbers.
+    {"key": "others",       "label": "Other Fish Workers"},
 ]
 PARTICIPANT_LABEL = {c["key"]: c["label"] for c in PARTICIPANT_CATEGORIES}
 
@@ -375,7 +390,7 @@ ROLE_HELP = {
 
 # Names of report fields, for the edit history ("Changed: …")
 FIELD_LABELS = {
-    "district": "District", "districts": "Districts", "block": "Block", "gp": "Gram Panchayat", "village": "Village",
+    "district": "District / Region", "districts": "Districts / Regions", "block": "Block", "gp": "Gram Panchayat", "village": "Village",
     "source_channel": "Source", "activity": "Activity type", "period": "Date / period",
     "location": "Venue", "participants": "Participants", "tag_paths": "Issue tags",
     "details": "Activity format", "description": "Description", "remarks": "Remarks",
@@ -458,7 +473,95 @@ LIBRARY_KINDS = {
         ],
     },
 }
+# ─────────────────────────────────────────────
+# Outcome reporting (client suggestions 24.12.2026, part B)
+# Submit Report records OUTPUTS: activities, events, meetings, training and
+# direct deliverables. An OUTCOME records the change that resulted: benefits
+# received, entitlements, NFDP cards, policy changes. Outcomes are kept as
+# entries of their own (same storage as Case Studies) and can name the
+# activity reports (outputs) that led to them.
+# ─────────────────────────────────────────────
+OUTCOME_AREAS = [
+    {"name": "Benefits and Entitlements",
+     "help": "Benefits received by fishers and fish workers through government welfare schemes and other institutions."},
+    {"name": "NFDP Card",
+     "help": "Registration, facilitation and access to benefits through the National Fisheries Digital Platform."},
+    {"name": "Government Schemes",
+     "help": "Benefits received through central and state government schemes."},
+    {"name": "Policy Changes and Advocacy Outcomes",
+     "help": "Changes in government policies, administrative decisions, recognition of rights and better access to welfare entitlements."},
+    {"name": "Other Institutional Support",
+     "help": "Benefits and assistance received through NGOs, CSR initiatives and other non-government organisations."},
+    {"name": "Other Outcome",
+     "help": "Any other change, benefit, improvement or achievement."},
+]
+OUTCOME_AREA_NAMES = [a["name"] for a in OUTCOME_AREAS]
+OUTCOME_AREA_HELP = {a["name"]: a["help"] for a in OUTCOME_AREAS}
+# Number fields summed on the Outcome Reporting page
+OUTCOME_NUMBERS = ["people_benefited", "women_benefited", "value"]
+LIBRARY_KINDS["outcome"] = {
+    "label": "Outcome Reporting", "singular": "Outcome", "icon": "🎯",
+    "section": "outcomes",
+    "title_label": "Outcome (short title)", "date_label": "Date achieved",
+    "date_required": True,
+    "intro": "Changes, benefits, improvements and achievements that resulted from our activities "
+             "(the outputs are recorded in Submit Report).",
+    "fields": [
+        {"key": "area",     "label": "Outcome area", "type": "select", "required": True,
+         "options": OUTCOME_AREA_NAMES},
+        {"key": "nature",   "label": "Type of outcome", "type": "select", "required": True,
+         "options": ["Quantitative", "Qualitative", "Quantitative and qualitative"]},
+        {"key": "scheme",   "label": "Scheme / policy / institution",          "type": "text"},
+        {"key": "block",    "label": "Block",                                  "type": "text"},
+        {"key": "village",  "label": "Village(s)",                             "type": "text"},
+        {"key": "people_benefited", "label": "Number of fishers / fish workers benefited", "type": "number"},
+        {"key": "women_benefited",  "label": "of whom women",                  "type": "number"},
+        {"key": "value",    "label": "Amount / estimated value (₹)",            "type": "number"},
+        {"key": "change",   "label": "What changed (benefit, improvement or achievement)",
+         "type": "textarea", "required": True},
+        {"key": "how",      "label": "How it was achieved (activities and interventions that led to it)",
+         "type": "textarea"},
+        {"key": "evidence", "label": "Evidence / verification",                "type": "textarea"},
+        {"key": "report_refs", "label": "Related activity report numbers (outputs), e.g. 12, 45",
+         "type": "text"},
+    ],
+}
 LIBRARY_KEYS = list(LIBRARY_KINDS)
+# Knowledge & Media menu: every section except Outcome Reporting
+KNOWLEDGE_KINDS = [k for k, v in LIBRARY_KINDS.items() if v.get("section") != "outcomes"]
+
+# ─────────────────────────────────────────────
+# Beneficiary & Welfare Support (client suggestions 24.12.2026, part C)
+# One profile per person (unique ID), and a separate record for every
+# benefit received or application made, so one person can have many.
+# ─────────────────────────────────────────────
+BENEFICIARY_PREFIX = "DB-"          # unique ID shown as DB-00012
+GENDERS = ["Female", "Male", "Other"]
+OCCUPATIONS = ["Fisher", "Fish Worker", "Fish Vendor", "Fish Farmer", "Other Fish Workers"]
+COLLECTIVES = ["FPG", "Cooperative", "DMF", "UMF", "SHG", "Other collective"]
+BENEFIT_SECTORS = ["Government", "Non-Government", "CSR", "Other"]
+BENEFIT_LEVELS = ["Central Government", "State Government", "Other institutional support"]
+BENEFIT_CATEGORIES = [
+    "Benefits and Entitlements", "NFDP Card", "Government Schemes",
+    "Other Institutional Support", "Other",
+]
+BENEFIT_NATURES = [
+    "Financial", "Material", "Equipment", "Insurance", "Pension", "Training",
+    "Livelihood Support", "Registration / card", "Other",
+]
+BENEFIT_STATUSES = [
+    "Applied / Pending", "Approved but not received", "Partially received",
+    "Fully received", "Rejected", "Not applied / Eligible",
+]
+# Statuses that count as "benefit received"
+RECEIVED_STATUSES = ("Partially received", "Fully received")
+BENEFIT_DOC_TYPES = [
+    {"key": "application", "label": "Supporting documents / application copy"},
+    {"key": "sanction",    "label": "Approval or sanction letter"},
+    {"key": "receipt",     "label": "Beneficiary list / receipt"},
+    {"key": "photo",       "label": "Photographs / other evidence"},
+]
+VERIFICATION_STATUSES = ["Not yet verified", "Verified in the field", "Could not be verified"]
 # News & Media clippings: PDF, photos and videos
 LIBRARY_EXTENSIONS = ALLOWED_EXTENSIONS
 

@@ -1,3 +1,21 @@
+# Phase 11: client "Suggestions for Modification and Further Development" (24.12.2026)
+
+Run `supabase_phase11.sql` in the Supabase SQL Editor **before** uploading this code (safe to run twice; tested on Postgres 16).
+
+| Suggestion | What changed | Where |
+|---|---|---|
+| A.1 Fisher / fish worker categories | Participant Information: new **Fish Vendor**; **Others** is now **Other Fish Workers** (hint: anyone not listed goes there). Same list in report page and downloads; older reports keep their numbers (key `others`) | `config.PARTICIPANT_CATEGORIES`, `submit.html` |
+| A.2 "Submitted by" compulsory | Field marked * and required; the server refuses a blank one ("Please enter who is submitting the report"). Still pre-filled with the user's name | `submit.html`, `parse_report_form` |
+| A.3 Meeting resolution label | "Resolutions, minutes (PDF, DOC, photos) · 25 MB" removed from box A | `submit.html` |
+| A.4 (i) "District" → "District / Region" | Submit form and report page | `submit.html`, `report_detail.html`, `FIELD_LABELS` |
+| A.4 (ii) South Bengal | New region **South Bengal** for monthly, quarterly, half-yearly and annual reports (like Head Office). Shown in every district filter, Approver district list and charts. A South Bengal report is linked to the daily reports of its districts (`config.REGIONS`: South 24 Pgs, North 24 Pgs, Howrah, Hooghly, Nadia, Purba Medinipur (+ Vendor), Paschim Medinipur, Jhargram, Murshidabad) | `config.REGIONS`, `analytics._covers` |
+| B.1 Output vs Outcome | Menu: "Outputs (Activity Reports)" and a new **Outcomes** section. Submit Report says it records outputs. New **Outcome Reporting** page: outcome area, quantitative / qualitative, scheme / policy / institution, people benefited (of whom women), amount / value, what changed, how it was achieved, evidence, related report numbers (outputs). Totals by area; filter by area; Excel / PDF download. Each report page shows its outcomes and a "Record an outcome" button | `LIBRARY_KINDS["outcome"]` (stored in `library_items`, kind `outcome`), `library.html`, `report_detail.html` |
+| B.2 Outcome areas | Benefits and Entitlements, NFDP Card, Government Schemes, Policy Changes and Advocacy Outcomes, Other Institutional Support (+ Other Outcome) | `config.OUTCOME_AREAS` |
+| C. Beneficiary & Welfare Support | New module (logged-in staff only, never guests): profile with unique ID (DB-00012), registration no., name, age, gender, phone, District / Block / GP / Village, occupation, collectives (FPG, Cooperative, DMF, UMF, SHG, other). Separate benefit records per person: department / institution, scheme, Govt / Non-Govt / CSR / Other, Central / State / Other, category, nature, amount, quantity, dates applied / received, the six statuses, four document types, field verification. Duplicate guard: same registration no. is refused; same name + village or same phone asks for confirmation. Lists: beneficiaries, benefit records, coverage (scheme-, institution-, sector-, category-, nature-, status-, district-, occupation-, gender-wise) and people with 2+ benefits. Excel (all sheets) and PDF for the filtered list or one person. Anyone may add; creator / Approver / Admin edit; only Admin deletes a person | tables `beneficiaries`, `benefits`; routes `/beneficiaries…`, `/benefits…`; `table_export.py` |
+| | Backup & Restore and Start fresh include the two new tables | `store.BACKUP_TABLES`, `disha_restore` |
+| | Excel / PDF downloads also on Case Studies, Govt. Schemes and News Items | `/library/<kind>/download/<fmt>` |
+| | Bengali and Hindi for everything new (native speaker review advised) | `i18n_bn.js`, `i18n_hi.js` |
+
 # Phase 10: User's Guide inside the MIS (11.12.2026)
 
 No SQL. Includes Phase 9 (News Items / Gallery labels).

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title_suffix %} – {{ 'Edit Benefit' if b else 'Add Benefit' }}{% endblock %}
+{% block topbar_title %}<span data-t>Beneficiary & Welfare Support</span>{% endblock %}
+
+{% block content %}
+<div class="page-sub"><a href="{{ url_for('beneficiary_view', person_id=p.id) }}" data-t>← Back</a></div>
+<div class="card">
+  <div class="card-title"><span>🎁 <span data-t>{{ 'Edit Benefit' if b else 'Add Benefit' }}</span> · {{ p.code }} {{ p.name }}</span></div>
+  <div class="hint" style="margin-top:-4px" data-t>Add one record for every benefit received or application made. The same person can have many records from different schemes and institutions over the years.</div>
+  <form method="POST" enctype="multipart/form-data" id="benefit-form">
+    <div class="sec-div" data-t>2. Scheme and Institution Details</div>
+    <div class="form-grid">
+      <div class="fg2"><label for="x-inst" data-t>Name of the government department or institution</label>
+        <input id="x-inst" name="institution" list="dl-inst" maxlength="300" value="{{ V.get('institution', '') }}"></div>
+      <div class="fg2"><label for="x-scheme" data-t>Scheme / project / programme name</label>
+        <input id="x-scheme" name="scheme" list="dl-scheme" maxlength="300" value="{{ V.get('scheme', '') }}"></div>
+      <datalist id="dl-inst">{% for s in known.institution %}<option value="{{ s }}">{% endfor %}</datalist>
+      <datalist id="dl-scheme">{% for s in known.scheme %}<option value="{{ s }}">{% endfor %}</datalist>
+      <div class="fg2"><label for="x-sector" data-t>Government / Non-Government / CSR / Other</label>
+        <select id="x-sector" name="sector">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.BENEFIT_SECTORS %}<option value="{{ o }}" {% if V.get('sector') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="x-level" data-t>Central Government / State Government / Other institutional support</label>
+        <select id="x-level" name="level">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.BENEFIT_LEVELS %}<option value="{{ o }}" {% if V.get('level') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+    </div>
+
+    <div class="sec-div" data-t>3. Benefit Details</div>
+    <div class="form-grid">
+      <div class="fg2"><label for="x-cat" data-t>Category of benefit</label>
+        <select id="x-cat" name="category">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.BENEFIT_CATEGORIES %}<option value="{{ o }}" {% if V.get('category') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="x-nature" data-t>Nature of support</label>
+        <select id="x-nature" name="nature">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.BENEFIT_NATURES %}<option value="{{ o }}" {% if V.get('nature') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="x-amount" data-t>Amount or estimated value of benefit (₹)</label>
+        <input id="x-amount" name="amount" type="number" min="0" step="any" value="{{ ('%g' % V.amount) if V.get('amount') else '' }}"></div>
+      <div class="fg2"><label for="x-qty" data-t>Quantity or type of material received</label>
+        <input id="x-qty" name="quantity" maxlength="300" value="{{ V.get('quantity', '') }}"></div>
+    </div>
+
+    <div class="sec-div" data-t>4. Application and Delivery Status</div>
+    <div class="form-grid">
+      <div class="fg2"><label for="x-status"><span data-t>Status</span> *</label>
+        <select id="x-status" name="status" required onchange="statusChanged()">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.BENEFIT_STATUSES %}<option value="{{ o }}" {% if V.get('status') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="x-applied" data-t>Date applied</label>
+        <input id="x-applied" name="applied_date" type="date" value="{{ V.get('applied_date') or '' }}"></div>
+      <div class="fg2"><label for="x-date"><span data-t>Date of benefit received</span> <span id="date-star" hidden>*</span></label>
+        <input id="x-date" name="benefit_date" type="date" value="{{ V.get('benefit_date') or '' }}"></div>
+    </div>
+
+    <div class="sec-div" data-t>5. Documentation and Verification</div>
+    <div class="attach-grid">
+      {% for dt in C.BENEFIT_DOC_TYPES %}
+      <div>
+        <div class="attach-cat" data-t>{{ dt.label }}</div>
+        <input type="file" name="files_{{ dt.key }}" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" onchange="checkFiles(this)">
+      </div>
+      {% endfor %}
+    </div>
+    {% if b and b.attachments %}
+    <div class="keep-files" style="margin-top:8px">
+      <div class="hint" style="margin:0" data-t>Files already attached. Untick a file to remove it from this record.</div>
+      {% for a in b.attachments %}<label><input type="checkbox" name="keep_file" value="a{{ loop.index0 }}" checked> 📎 {{ a.name }}</label>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="hint"><span data-t>Up to</span> {{ C.MAX_ATTACHMENTS }} <span data-t>files</span>, {{ C.MAX_FILE_MB }} MB <span data-t>each</span>.</div>
+    <div class="form-grid">
+      <div class="fg2"><label for="x-ver" data-t>Field verification</label>
+        <select id="x-ver" name="verification">
+          <option value="" data-t>— Select —</option>
+          {% for o in C.VERIFICATION_STATUSES %}<option value="{{ o }}" {% if V.get('verification') == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="fg2"><label for="x-verby" data-t>Verified by</label>
+        <input id="x-verby" name="verified_by" maxlength="200" value="{{ V.get('verified_by', '') }}"></div>
+      <div class="fg2"><label for="x-veron" data-t>Date of verification</label>
+        <input id="x-veron" name="verified_on" type="date" value="{{ V.get('verified_on') or '' }}"></div>
+      <div class="fg2 full"><label for="x-remarks" data-t>Remarks</label>
+        <textarea id="x-remarks" name="remarks" style="min-height:55px">{{ V.get('remarks', '') }}</textarea></div>
+    </div>
+    <div class="btn-group" style="margin-top:16px">
+      <button type="submit" class="btn btn-primary">💾 <span data-t>{{ 'Save Changes' if b else 'Save Benefit' }}</span></button>
+      <a href="{{ url_for('beneficiary_view', person_id=p.id) }}" class="btn btn-secondary" data-t>Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const MAX_FILE_MB = {{ C.MAX_FILE_MB }};
+const RECEIVED = {{ C.RECEIVED_STATUSES|list|tojson }};
+function statusChanged() {
+  const got = RECEIVED.includes(document.getElementById('x-status').value);
+  document.getElementById('x-date').required = got;
+  document.getElementById('date-star').hidden = !got;
+}
+function checkFiles(input) {
+  for (const f of input.files) {
+    if (f.size > MAX_FILE_MB * 1024 * 1024) {
+      showToast(f.name + ': ' + tr('File is larger than the limit.') + ' ' + MAX_FILE_MB + ' MB');
+      input.value = '';
+      return;
+    }
+  }
+}
+document.addEventListener('DOMContentLoaded', statusChanged);
+</script>
+{% endblock %}

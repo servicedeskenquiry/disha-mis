@@ -16,7 +16,7 @@
 </div>
 {% endif %}
 {% else %}
-<div class="page-sub" data-t>Select report type and fill in the details</div>
+<div class="page-sub"><span data-t>Select report type and fill in the details</span><br><small class="muted"><span data-t>Reports record outputs: activities, events, meetings, training and direct deliverables. Record the changes and benefits that result under</span> <a href="{{ url_for('library', kind='outcome') }}" data-t>Outcome Reporting</a>.</small></div>
 {% endif %}
 
 <!-- STEP 1: Choose report type -->
@@ -78,12 +78,13 @@
       <div class="form-grid">
         <div class="fg2">
           {% set picked = R.get('districts') or ([R.district] if R.get('district') else []) %}
-          <label for="f-district-sum"><span data-t>District</span> *</label>
+          <label for="f-district-sum"><span data-t>District / Region</span> *</label>
           <details class="multi-pick" id="f-district">
             <summary id="f-district-sum"><span class="mp-text" data-empty="-- Select --"></span></summary>
             <div class="mp-list">
               <div class="hint" style="margin:0 0 4px" data-t>Tick one district, or several if the activity covered more than one.</div>
               {% for d in C.DISTRICTS %}<label><input type="checkbox" name="districts" value="{{ d }}" {% if d in picked %}checked{% endif %}> <span data-t>{{ d }}</span></label>{% endfor %}
+              {% for rg in C.REGION_NAMES %}<label class="periodic-only"><input type="checkbox" name="districts" value="{{ rg }}" {% if rg in picked %}checked{% endif %}> <span data-t>{{ rg }}</span> <small class="muted" data-t>(region)</small></label>{% endfor %}
               <label class="periodic-only"><input type="checkbox" name="districts" value="{{ C.HEAD_OFFICE }}" {% if C.HEAD_OFFICE in picked %}checked{% endif %}> <span data-t>{{ C.HEAD_OFFICE }}</span></label>
             </div>
           </details>
@@ -237,7 +238,7 @@
           <label for="p-total" data-t>Total Participants</label>
           <input type="number" name="p_total" id="p-total" min="0" placeholder="e.g. 45" data-tp value="{{ P.get('total', '') }}">
         </div>
-        <div class="p-hint" data-t>Tick the categories that apply and enter the number for each.</div>
+        <div class="p-hint"><span data-t>Tick the categories that apply and enter the number for each.</span> <span data-t>Anyone whose occupation is not listed goes under Other Fish Workers.</span></div>
         <div class="p-grid">
           {% for c in C.PARTICIPANT_CATEGORIES %}
           <div class="p-item">
@@ -251,15 +252,15 @@
       <div class="form-grid" style="margin-top:12px">
         <div class="fg2 full">
           <label for="f-desc"><span data-t>Description</span> *</label>
-          <textarea name="description" id="f-desc" required placeholder="Describe activity, outcomes and key observations..." data-tp>{{ R.get('description') or '' }}</textarea>
+          <textarea name="description" id="f-desc" required placeholder="Describe the activity, what was done (outputs) and key observations..." data-tp>{{ R.get('description') or '' }}</textarea>
         </div>
         <div class="fg2">
           <label for="f-remarks" data-t>Remarks</label>
           <textarea name="remarks" id="f-remarks" placeholder="Follow-up actions..." style="min-height:55px" data-tp>{{ R.get('remarks') or '' }}</textarea>
         </div>
         <div class="fg2">
-          <label for="f-by" data-t>Submitted by</label>
-          <input type="text" name="submitted_by" id="f-by" value="{{ R.get('submitted_by') or session.get('display_name', '') }}">
+          <label for="f-by"><span data-t>Submitted by</span> *</label>
+          <input type="text" name="submitted_by" id="f-by" required maxlength="120" value="{{ R.get('submitted_by') or session.get('display_name', '') }}">
         </div>
       </div>
 
@@ -286,8 +287,7 @@
             <div style="font-size:22px;margin-bottom:4px">📎</div>
             <div style="font-weight:500;margin-bottom:2px" data-t>Click to attach or drag &amp; drop</div>
             <div style="font-size:11px;opacity:.7">
-              {% if cat.key == 'minutes' %}<span data-t>Resolutions, minutes (PDF, DOC, photos)</span>{% else %}<span data-t>Photos, videos, PDFs and other documents</span>{% endif %}
-              · {{ C.MAX_FILE_MB }} MB
+              {% if cat.key != 'minutes' %}<span data-t>Photos, videos, PDFs and other documents</span> · {{ C.MAX_FILE_MB }} MB{% endif %}
             </div>
           </div>
           <div class="fpg" id="previews-{{ cat.key }}"></div>

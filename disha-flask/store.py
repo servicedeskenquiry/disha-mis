@@ -544,6 +544,137 @@ def delete_library_item(item_id):
 
 
 # ─────────────────────────────────────────────
+# Beneficiary & Welfare Support (tables beneficiaries and benefits,
+# client suggestions 24.12.2026). One row per person; one row per benefit
+# received or applied for, linked by beneficiary_id.
+# ─────────────────────────────────────────────
+_BENEFICIARIES = []
+_BENEFITS = []
+_MEM_TABLES = {"beneficiaries": _BENEFICIARIES, "benefits": _BENEFITS}
+BENEFICIARY_MISSING = ("The Beneficiary & Welfare Support tables are not set up yet. "
+                       "Run supabase_phase11.sql in the Supabase SQL Editor.")
+_TEXT_KEYS = {
+    "beneficiaries": ("reg_no", "name", "gender", "phone", "district", "block", "gp", "village",
+                      "occupation", "membership_other", "remarks", "created_by", "created_by_name"),
+    "benefits": ("institution", "scheme", "sector", "level", "category", "nature", "quantity",
+                 "status", "verification", "verified_by", "remarks", "created_by",
+                 "created_by_name"),
+}
+
+
+def _normalise_row(table, r):
+    r = dict(r)
+    for k in _TEXT_KEYS[table]:
+        r[k] = r.get(k) or ""
+    lists = ("memberships", "history") if table == "beneficiaries" else ("attachments", "history")
+    for k in lists:
+        if r.get(k) is None:
+            r[k] = []
+    if table == "benefits":
+        for k in ("benefit_date", "applied_date", "verified_on"):
+            r[k] = str(r.get(k) or "")[:10]
+    else:
+        r["code"] = f"{C.BENEFICIARY_PREFIX}{int(r.get('id') or 0):05d}"
+    if table == "benefits" and r.get("amount") not in (None, ""):
+        try:
+            r["amount"] = float(r["amount"])
+        except (TypeError, ValueError):
+            r["amount"] = None
+    return r
+
+
+def _missing(e):
+    msg = str(e)
+    return "beneficiar" in msg or "benefits" in msg
+
+
+def list_rows(table):
+    """Every row of beneficiaries or benefits, newest first."""
+    if supabase:
+        try:
+            rows, start, page = [], 0, 1000
+            while True:
+                res = (supabase.table(table).select("*").order("id", desc=True)
+                       .range(start, start + page - 1).execute())
+                batch = res.data or []
+                rows.extend(batch)
+                if len(batch) < page:
+                    break
+                start += page
+        except Exception as e:
+            log.exception("%s read failed", table)
+            raise StoreError(BENEFICIARY_MISSING if _missing(e) else f"Could not read {table}: {e}")
+    else:
+        rows = sorted((dict(r) for r in _MEM_TABLES[table]), key=lambda r: -r["id"])
+    return [_normalise_row(table, r) for r in rows]
+
+
+def get_row(table, row_id):
+    if supabase:
+        try:
+            res = supabase.table(table).select("*").eq("id", row_id).limit(1).execute()
+            return _normalise_row(table, res.data[0]) if res.data else None
+        except Exception as e:
+            log.exception("%s read failed", table)
+            raise StoreError(BENEFICIARY_MISSING if _missing(e) else f"Could not read the record: {e}")
+    r = next((r for r in _MEM_TABLES[table] if r["id"] == row_id), None)
+    return _normalise_row(table, r) if r else None
+
+
+def save_row(table, data, row_id=None):
+    """Insert (row_id None) or update; returns the id."""
+    data = {k: v for k, v in data.items() if k != "code"}
+    for k in ("benefit_date", "applied_date", "verified_on", "age", "amount"):
+        if k in data and data[k] in ("", None):
+            data[k] = None
+    if supabase:
+        try:
+            if row_id is None:
+                data.setdefault("created_at", now_iso())
+                res = supabase.table(table).insert(data).execute()
+                return res.data[0]["id"] if res.data else None
+            data["updated_at"] = now_iso()
+            res = supabase.table(table).update(data).eq("id", row_id).execute()
+            if not res.data:
+                raise StoreError("The record was not found, or the update was blocked.")
+            return row_id
+        except StoreError:
+            raise
+        except Exception as e:
+            log.exception("%s save failed", table)
+            raise StoreError(BENEFICIARY_MISSING if _missing(e) else f"Could not save: {e}")
+    rows = _MEM_TABLES[table]
+    if row_id is None:
+        data["id"] = max((r["id"] for r in rows), default=0) + 1
+        data.setdefault("created_at", now_iso())
+        rows.append(data)
+        return data["id"]
+    for r in rows:
+        if r["id"] == row_id:
+            data["updated_at"] = now_iso()
+            r.update(data)
+            return row_id
+    raise StoreError("Record not found")
+
+
+def delete_row(table, row_id):
+    """Removes the record (a beneficiary's benefit records go with it).
+    Files stay in storage and in backups."""
+    if supabase:
+        try:
+            if table == "beneficiaries":
+                supabase.table("benefits").delete().eq("beneficiary_id", row_id).execute()
+            supabase.table(table).delete().eq("id", row_id).execute()
+            return
+        except Exception as e:
+            log.exception("%s delete failed", table)
+            raise StoreError(f"Could not delete: {e}")
+    if table == "beneficiaries":
+        _BENEFITS[:] = [b for b in _BENEFITS if b.get("beneficiary_id") != row_id]
+    _MEM_TABLES[table][:] = [r for r in _MEM_TABLES[table] if r["id"] != row_id]
+
+
+# ─────────────────────────────────────────────
 # Backup and restore (whole database)
 # ─────────────────────────────────────────────
 # ─────────────────────────────────────────────
@@ -587,9 +718,10 @@ def save_settings(changes):
 
 
 BACKUP_TABLES = {"reports": "id", "app_users": "username", "app_settings": "key",
-                 "library_items": "id"}
-# Backups made before Phase 2 have no app_settings, before Phase 6 no library_items
-OPTIONAL_BACKUP_TABLES = {"app_settings", "library_items"}
+                 "library_items": "id", "beneficiaries": "id", "benefits": "id"}
+# Backups made before Phase 2 have no app_settings, before Phase 6 no
+# library_items, before Phase 11 no beneficiaries / benefits
+OPTIONAL_BACKUP_TABLES = {"app_settings", "library_items", "beneficiaries", "benefits"}
 
 
 def dump_tables():
@@ -621,7 +753,9 @@ def dump_tables():
         tables = {"reports": [dict(r) for r in sorted(_REPORTS, key=lambda r: r["id"])],
                   "app_users": [dict(u) for u in sorted(_USERS.values(), key=lambda u: u["username"])],
                   "app_settings": [{"key": k, "value": v} for k, v in sorted(_SETTINGS.items())],
-                  "library_items": [dict(r) for r in sorted(_LIBRARY, key=lambda r: r["id"])]}
+                  "library_items": [dict(r) for r in sorted(_LIBRARY, key=lambda r: r["id"])],
+                  "beneficiaries": [dict(r) for r in sorted(_BENEFICIARIES, key=lambda r: r["id"])],
+                  "benefits": [dict(r) for r in sorted(_BENEFITS, key=lambda r: r["id"])]}
     return {"app": "disha-mis", "version": 1, "created_at": now_iso(),
             "backend": BACKEND, "tables": tables}
 
@@ -656,5 +790,8 @@ def restore_tables(payload):
         _SETTINGS.update({row["key"]: row["value"] for row in payload["tables"]["app_settings"]})
     if "library_items" in payload["tables"]:
         _LIBRARY[:] = [dict(r) for r in payload["tables"]["library_items"]]
+    for t in ("beneficiaries", "benefits"):
+        if t in payload["tables"]:
+            _MEM_TABLES[t][:] = [dict(r) for r in payload["tables"][t]]
     _settings_cache["value"] = None
     return counts

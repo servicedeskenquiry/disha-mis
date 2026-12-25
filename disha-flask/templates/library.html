@@ -10,7 +10,41 @@
   {% endif %}
 </div>
 
+{% if kind == 'outcome' and summary %}
+{% set fq = f.to_dict() %}
+<div class="kpi-row">
+  <div class="kpi" style="--kpi:#1a7a4a"><span class="kpi-value">{{ summary.total.count }}</span><span class="kpi-label" data-t>Outcomes</span></div>
+  <div class="kpi" style="--kpi:#2d9e65"><span class="kpi-value">{{ summary.total.people_benefited|int }}</span><span class="kpi-label" data-t>People benefited</span>{% if summary.total.women_benefited %}<span class="kpi-note">{{ summary.total.women_benefited|int }} <span data-t>women</span></span>{% endif %}</div>
+  <div class="kpi" style="--kpi:#1a5fa8"><span class="kpi-value">₹{{ money(summary.total.value) }}</span><span class="kpi-label" data-t>Amount / value</span></div>
+  {% if welfare %}
+  <a class="kpi" href="{{ url_for('beneficiaries') }}" style="--kpi:#8e44ad"><span class="kpi-value">{{ welfare.people_received }}</span><span class="kpi-label" data-t>Beneficiaries received benefits</span><span class="kpi-note"><span data-t>From Beneficiary & Welfare Support</span> →</span></a>
+  {% endif %}
+</div>
+<div class="card" style="padding:0;overflow:hidden">
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th data-t>Outcome area</th><th class="tc" data-t>Outcomes</th><th class="tc" data-t>People benefited</th><th class="tc" data-t>of whom women</th><th class="tc" data-t>Amount / value (₹)</th></tr></thead>
+    <tbody>
+    {% for r in summary.rows %}
+      <tr class="clickable" onclick="window.location='{{ url_for('library', kind=kind, **dict(fq, area=r.area)) }}'" title="{{ r.help }}">
+        <td><strong data-t>{{ r.area }}</strong><br><small class="muted" data-t>{{ r.help }}</small></td>
+        <td class="tc">{{ r.count }}</td><td class="tc">{{ r.people_benefited|int }}</td>
+        <td class="tc">{{ r.women_benefited|int }}</td><td class="tc">{{ money(r.value) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
 <form method="GET" class="filter-form">
+  {% if kind == 'outcome' %}
+  <select name="area" aria-label="Outcome area">
+    <option value="" data-t>All outcome areas</option>
+    {% for a in C.OUTCOME_AREA_NAMES %}<option value="{{ a }}" {% if f.get('area') == a %}selected{% endif %} data-t>{{ a }}</option>{% endfor %}
+  </select>
+  {% endif %}
   <select name="year" aria-label="Year">
     <option value="" data-t>All years</option>
     {% for y in years %}<option value="{{ y }}" {% if f.get('year') == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
@@ -29,7 +63,16 @@
   {% if f %}<a href="{{ url_for('library', kind=kind) }}" class="btn btn-secondary btn-sm" data-t>Clear</a>{% endif %}
 </form>
 
-<div class="page-sub">{{ items|length }} <span data-t>of</span> {{ total }} <span data-t>entries</span></div>
+<div class="list-head">
+  <div class="page-sub" style="margin:0">{{ items|length }} <span data-t>of</span> {{ total }} <span data-t>entries</span></div>
+  {% if can_download and session.get('mode') == 'admin' %}
+  <div class="export-btns">
+    <span data-t>Download</span>:
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('library_download', kind=kind, fmt='xlsx', **f.to_dict()) }}">Excel</a>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('library_download', kind=kind, fmt='pdf', **f.to_dict()) }}">PDF</a>
+  </div>
+  {% endif %}
+</div>
 
 <div class="lib-grid">
   {% for it in items %}
@@ -42,6 +85,7 @@
     <div class="lib-meta">
       {% if kind == 'news' %}{{ it.data.get('media_house', '') }}{% if it.data.get('media_type') %} · <span data-t>{{ it.data.media_type }}</span>{% endif %}
       {% elif kind == 'scheme' %}{{ it.data.get('department', '') }}{% if it.data.get('level') %} · <span data-t>{{ it.data.level }}</span>{% endif %}
+      {% elif kind == 'outcome' %}<span data-t>{{ it.data.get('area', '') }}</span>{% if it.data.get('people_benefited') %} · {{ it.data.people_benefited }} <span data-t>benefited</span>{% endif %}{% if it.data.get('value') %} · ₹{{ money(it.data.value) }}{% endif %}
       {% else %}{{ it.data.get('people', '') }}{% endif %}
       {% if it.district %} · <span data-t>{{ it.district }}</span>{% endif %}
     </div>

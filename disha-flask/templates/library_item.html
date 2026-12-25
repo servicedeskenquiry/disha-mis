@@ -31,6 +31,8 @@
     <div class="meta-item"><div class="meta-label" data-t>{{ fd.label }}</div><div class="meta-value">
       {% if fd.type == 'url' %}<a href="{{ item.data[fd.key] }}" target="_blank" rel="noopener nofollow">{{ item.data[fd.key] }}</a>
       {% elif fd.type == 'date' %}{{ item.data[fd.key]|dt }}
+      {% elif fd.key == 'report_refs' %}{% for n in report_numbers(item.data[fd.key]) %}<a href="{{ url_for('report_detail', report_id=n) }}">#{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+      {% elif fd.key == 'value' %}₹{{ money(item.data[fd.key]) }}
       {% elif fd.type == 'select' %}<span data-t>{{ item.data[fd.key] }}</span>
       {% else %}{{ item.data[fd.key] }}{% endif %}
     </div></div>

@@ -29,7 +29,7 @@
         <span class="nav-icon">🏠</span><span data-t>Dashboard</span>
       </a>
       {% if mode == 'admin' %}
-        <div class="nav-section" data-t>Reports</div>
+        <div class="nav-section" data-t>Outputs (Activity Reports)</div>
         {% if can_enter %}
         <a class="nav-item {% if request.endpoint == 'submit' %}active{% endif %}" href="{{ url_for('submit') }}">
           <span class="nav-icon">📝</span><span data-t>Submit Report</span>
@@ -58,8 +58,15 @@
           <span class="nav-icon">📤</span><span data-t>Export</span>
         </a>
         {% endif %}
+        <div class="nav-section" data-t>Outcomes</div>
+        <a class="nav-item {% if request.view_args and request.view_args.get('kind') == 'outcome' %}active{% endif %}" href="{{ url_for('library', kind='outcome') }}">
+          <span class="nav-icon">🎯</span><span data-t>Outcome Reporting</span>
+        </a>
+        <a class="nav-item {% if request.endpoint and request.endpoint.startswith('benef') %}active{% endif %}" href="{{ url_for('beneficiaries') }}">
+          <span class="nav-icon">🤝</span><span data-t>Beneficiary & Welfare Support</span>
+        </a>
         <div class="nav-section" data-t>Knowledge & Media</div>
-        {% for k, lk in C.LIBRARY_KINDS.items() %}
+        {% for k in C.KNOWLEDGE_KINDS %}{% set lk = C.LIBRARY_KINDS[k] %}
         <a class="nav-item {% if request.view_args and request.view_args.get('kind') == k %}active{% endif %}" href="{{ url_for('library', kind=k) }}">
           <span class="nav-icon">{{ lk.icon }}</span><span data-t>{{ lk.label }}</span>
         </a>
@@ -93,8 +100,11 @@
         <a class="nav-item {% if request.endpoint in ('issues', 'issue_view') %}active{% endif %}" href="{{ url_for('issues') }}">
           <span class="nav-icon">🏷️</span><span data-t>Issue Tracking</span>
         </a>
+        <a class="nav-item {% if request.view_args and request.view_args.get('kind') == 'outcome' %}active{% endif %}" href="{{ url_for('library', kind='outcome') }}">
+          <span class="nav-icon">🎯</span><span data-t>Outcome Reporting</span>
+        </a>
         <div class="nav-section" data-t>Knowledge & Media</div>
-        {% for k, lk in C.LIBRARY_KINDS.items() %}
+        {% for k in C.KNOWLEDGE_KINDS %}{% set lk = C.LIBRARY_KINDS[k] %}
         <a class="nav-item {% if request.view_args and request.view_args.get('kind') == k %}active{% endif %}" href="{{ url_for('library', kind=k) }}">
           <span class="nav-icon">{{ lk.icon }}</span><span data-t>{{ lk.label }}</span>
         </a>
@@ -120,6 +130,9 @@
         </div>
         <div class="nav-item locked" onclick="lock('Log in to export reports.')">
           <span class="nav-icon">📤</span><span data-t>Export</span><span class="lock-icon">🔒</span>
+        </div>
+        <div class="nav-item locked" onclick="lock('Log in to see the beneficiary database.')">
+          <span class="nav-icon">🤝</span><span data-t>Beneficiary & Welfare Support</span><span class="lock-icon">🔒</span>
         </div>
       {% endif %}
     </div>

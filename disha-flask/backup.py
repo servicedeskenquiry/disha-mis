@@ -105,7 +105,8 @@ def reset_data(keep_usernames, delete_files=False):
     """Remove all test data to hand over a fresh system.
 
     Deletes every report (and so every issue, comment and history entry)
-    and every Case Study / Govt. Scheme / News & Media entry, and every
+    and every Case Study / Govt. Scheme / News & Media / Outcome entry,
+    every beneficiary and benefit record, and every
     user account except keep_usernames. Settings (guest options, issue
     tag list) are kept. A safety backup is saved to B2 first, so the data
     can be brought back with Restore (attached files only if delete_files
@@ -121,6 +122,7 @@ def reset_data(keep_usernames, delete_files=False):
         raise StoreError("At least one account must be kept, or nobody could log in.")
     removed = {"reports": len(tables.get("reports", [])),
                "library_items": len(tables.get("library_items", [])),
+               "beneficiaries": len(tables.get("beneficiaries", [])),
                "app_users": len(tables.get("app_users", [])) - len(kept_users)}
     safety = None
     if b2.ENABLED:
@@ -129,8 +131,9 @@ def reset_data(keep_usernames, delete_files=False):
              "backend": store.BACKEND,
              "tables": {"reports": [], "app_users": kept_users,
                         "app_settings": tables.get("app_settings", [])}}
-    if "library_items" in tables:
-        fresh["tables"]["library_items"] = []
+    for t in ("library_items", "beneficiaries", "benefits"):
+        if t in tables:
+            fresh["tables"][t] = []
     store.restore_tables(fresh)
     files = store.delete_all_files() if delete_files else 0
     log.info("Data reset: removed %s, kept users %s, %s files deleted",

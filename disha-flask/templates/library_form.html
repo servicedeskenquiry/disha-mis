@@ -21,18 +21,22 @@
           <option value="" data-t>— Not specific to a district —</option>
           {% for d in C.PERIODIC_DISTRICTS %}<option value="{{ d }}" {% if V.get('district') == d %}selected{% endif %} data-t>{{ d }}</option>{% endfor %}
         </select></div>
+      {% if kind == 'outcome' %}
+      <div class="hint full-row" style="grid-column:1/-1" data-t>An outcome is the change that resulted from our work: benefits received, entitlements, NFDP cards, policy changes. The activities themselves (outputs) are recorded in Submit Report; write their report numbers below to link them.</div>
+      {% endif %}
       {% for fd in spec.fields %}
       <div class="fg2 {% if fd.type == 'textarea' %}full{% endif %}">
         <label for="d-{{ fd.key }}"><span data-t>{{ fd.label }}</span>{% if fd.required %} *{% endif %}</label>
         {% if fd.type == 'textarea' %}
           <textarea id="d-{{ fd.key }}" name="d_{{ fd.key }}" {% if fd.required %}required{% endif %}>{{ D.get(fd.key, '') }}</textarea>
         {% elif fd.type == 'select' %}
-          <select id="d-{{ fd.key }}" name="d_{{ fd.key }}" {% if fd.required %}required{% endif %}>
+          <select id="d-{{ fd.key }}" name="d_{{ fd.key }}" {% if fd.required %}required{% endif %}{% if fd.key == 'area' %} onchange="areaHelp(this)"{% endif %}>
             <option value="" data-t>— Select —</option>
             {% for o in fd.options %}<option value="{{ o }}" {% if D.get(fd.key) == o %}selected{% endif %} data-t>{{ o }}</option>{% endfor %}
           </select>
+          {% if fd.key == 'area' %}<div class="hint" id="area-help" data-t></div>{% endif %}
         {% else %}
-          <input id="d-{{ fd.key }}" name="d_{{ fd.key }}" type="{{ 'date' if fd.type == 'date' else ('url' if fd.type == 'url' else ('number' if fd.type == 'number' else 'text')) }}" value="{{ D.get(fd.key, '') }}" {% if fd.required %}required{% endif %}>
+          <input id="d-{{ fd.key }}" name="d_{{ fd.key }}" type="{{ 'date' if fd.type == 'date' else ('url' if fd.type == 'url' else ('number' if fd.type == 'number' else 'text')) }}" value="{{ D.get(fd.key, '') }}" {% if fd.type == 'number' %}min="0" step="any"{% endif %} {% if fd.required %}required{% endif %}>
         {% endif %}
       </div>
       {% endfor %}
@@ -119,8 +123,15 @@ function checkLibFiles(input) {
     }
   }
 }
+const AREA_HELP = {{ C.OUTCOME_AREA_HELP|tojson }};
+function areaHelp(sel) {
+  const el = document.getElementById('area-help');
+  if (el) el.textContent = AREA_HELP[sel.value] ? tr(AREA_HELP[sel.value]) : '';
+}
 document.addEventListener('DOMContentLoaded', () => {
   refreshTagTree();
+  const area = document.getElementById('d-area');
+  if (area) areaHelp(area);
   const form = document.getElementById('library-form');
   form.addEventListener('submit', e => {
     if ({{ (kind == 'news')|tojson }} && !form.querySelector('input[name=tagpath]:checked')) {

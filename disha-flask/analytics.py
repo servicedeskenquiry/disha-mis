@@ -423,10 +423,15 @@ def period_range(r):
 
 
 def _covers(periodic, daily):
-    """Head Office reports cover every district; otherwise the two reports
-    must share a district."""
-    pd = districts_of(periodic)
-    return C.HEAD_OFFICE in pd or bool(set(pd) & set(districts_of(daily)))
+    """Head Office reports cover every district, a region report (South
+    Bengal) the districts of that region; otherwise the two reports must
+    share a district."""
+    pd = set(districts_of(periodic))
+    if C.HEAD_OFFICE in pd:
+        return True
+    for region in pd & set(C.REGIONS):
+        pd |= set(C.REGIONS[region])
+    return bool(pd & set(districts_of(daily)))
 
 
 def linked_daily(periodic, reports):

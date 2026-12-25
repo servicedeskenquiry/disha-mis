@@ -22,6 +22,7 @@ import b2  # noqa: E402
 import backup  # noqa: E402
 import config as C  # noqa: E402
 import exports  # noqa: E402
+import table_export  # noqa: E402
 import report_doc  # noqa: E402
 import store  # noqa: E402
 import tags as T  # noqa: E402
@@ -311,6 +312,8 @@ def inject_globals():
         "today": date.today(),
         "districts_of": A.districts_of,
         "translate_on": TR.ENABLED,
+        "money": table_export.money,
+        "report_numbers": report_numbers,
     }
 
 
@@ -496,6 +499,9 @@ def parse_report_form(f, files, reports, existing=None):
         errors.append(err)
     if not f.get("description", "").strip():
         errors.append("Please write a description.")
+    # Client suggestions 24.12.2026, A.2: "Submitted by" is compulsory
+    if not " ".join(f.get("submitted_by", "").split()):
+        errors.append("Please enter who is submitting the report (Submitted by).")
 
     # Participants: Total plus ticked sub-categories
     participants = {}
@@ -565,7 +571,7 @@ def parse_report_form(f, files, reports, existing=None):
         "details": details, "source_channel": source, **place,
         "description": f.get("description", "").strip(),
         "remarks": f.get("remarks", "").strip(),
-        "submitted_by": f.get("submitted_by", "").strip() or session.get("display_name"),
+        "submitted_by": " ".join(f.get("submitted_by", "").split())[:120],
         "attachments": kept, "archive_refs": refs,
         "activity_date": None, "month": None, "quarter": None, "half": None,
     }
@@ -839,9 +845,14 @@ def report_detail(report_id):
     # Daily ↔ periodic linking, among the reports this user may see
     visible = load_reports()
     linked = A.linked_daily(r, visible)
+    try:
+        outcomes = [it for it in store.list_library("outcome")
+                    if r["id"] in report_numbers(it["data"].get("report_refs"))]
+    except StoreError:
+        outcomes = []
     return render_template("report_detail.html", report=r, show_files=show_files,
                            linked=linked, link_summary=A.link_summary(linked),
-                           part_of=A.containing_periodic(r, visible))
+                           part_of=A.containing_periodic(r, visible), outcomes=outcomes)
 
 
 # ─────────────────────────────────────────────
@@ -1363,6 +1374,13 @@ def parse_library_form(kind, f, files, existing=None):
             v = ""
         if fd["type"] == "url" and v and not v.lower().startswith(("http://", "https://")):
             v = "https://" + v
+        if fd["type"] == "number" and v:
+            v = number_text(v)
+            if v is None:
+                errors.append(f"Please enter a number for: {fd['label']}.")
+                v = ""
+        if fd["key"] == "report_refs" and v:
+            v = ", ".join(str(n) for n in report_numbers(v))
         if v:
             data[fd["key"]] = v
         elif fd.get("required"):
@@ -1387,6 +1405,44 @@ def parse_library_form(kind, f, files, existing=None):
     return fields, uploads, errors
 
 
+def number_text(v):
+    """'1,25,000' or '₹ 500' → '125000' / '500'; None if it is not a number."""
+    v = str(v).replace(",", "").replace("₹", "").replace("Rs", "").strip()
+    try:
+        n = float(v)
+    except ValueError:
+        return None
+    if n < 0:
+        return None
+    return str(int(n)) if n == int(n) else f"{n:.2f}"
+
+
+def report_numbers(text):
+    """Report numbers written as '12, 45 #60' → [12, 45, 60] (no repeats)."""
+    import re
+    return list(dict.fromkeys(int(n) for n in re.findall(r"\d+", str(text or ""))))[:50]
+
+
+def to_number(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def outcome_summary(items):
+    """Outcome Reporting page: totals per outcome area."""
+    rows = []
+    for area in C.OUTCOME_AREAS:
+        its = [it for it in items if it["data"].get("area") == area["name"]]
+        rows.append({"area": area["name"], "help": area["help"], "count": len(its),
+                     **{k: sum(to_number(it["data"].get(k)) for it in its)
+                        for k in C.OUTCOME_NUMBERS}})
+    total = {"count": len(items),
+             **{k: sum(to_number(it["data"].get(k)) for it in items) for k in C.OUTCOME_NUMBERS}}
+    return {"rows": rows, "total": total}
+
+
 def library_filters(items, args):
     year = args.get("year", "")
     district = args.get("district", "")
@@ -1404,6 +1460,8 @@ def library_filters(items, args):
         if district and it["district"] != district:
             continue
         if tag and tag not in [T.issue_of(p) for p in it["tag_paths"]]:
+            continue
+        if args.get("area") and it["data"].get("area") != args["area"]:
             continue
         if q:
             hay = " ".join([it["title"], it["district"], it["created_by_name"]]
@@ -1425,8 +1483,110 @@ def library(kind):
         items = []
     years = sorted({it["item_date"][:4] for it in items if it["item_date"]}, reverse=True)
     shown = library_filters(items, request.args)
+    extra = {}
+    if kind == "outcome":
+        extra["summary"] = outcome_summary(shown)
+        if is_staff():
+            try:
+                extra["welfare"] = welfare_totals(*beneficiary_data())
+            except StoreError:
+                pass
     return render_template("library.html", kind=kind, spec=spec, items=shown, total=len(items),
-                           years=years, f=request.args)
+                           years=years, f=request.args, **extra)
+
+
+def library_rows(kind, items):
+    """Columns of a Case Study / Scheme / News / Outcome download."""
+    spec = C.LIBRARY_KINDS[kind]
+    fields = spec["fields"]
+    headers = ["No.", spec["title_label"], spec["date_label"], "District / Region"] + \
+        [fd["label"].replace("₹", "Rs") for fd in fields] + ["Issue tags", "Files", "Added by"]
+    widths = [6, 34, 13, 18] + [40 if fd["type"] == "textarea" else 18 for fd in fields] + [30, 7, 18]
+    rows = []
+    for it in items:
+        d = it["data"]
+        rows.append([it.get("id"), it["title"],
+                     A.parse_day(it["item_date"]).strftime("%d %b %Y") if it["item_date"] else "",
+                     it["district"]] +
+                    [table_export.money(d[fd["key"]]) if fd["key"] == "value" and d.get(fd["key"])
+                     else d.get(fd["key"], "") for fd in fields] +
+                    ["; ".join(T.leaf_paths(it["tag_paths"])), len(it["attachments"]),
+                     it["created_by_name"]])
+    return headers, rows, widths
+
+
+@app.route("/library/<kind>/download/<fmt>")
+@login_required
+def library_download(kind, fmt):
+    """Excel or PDF list of the entries shown with the current filters."""
+    spec = library_kind(kind)
+    if fmt not in table_export.MIMETYPES:
+        abort(404)
+    if is_guest() or not download_allowed():
+        flash("Downloads are not available for your account.", "error")
+        return redirect(url_for("library", kind=kind, **request.args))
+    try:
+        items = library_filters(store.list_library(kind), request.args)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("library", kind=kind))
+    headers, rows, widths = library_rows(kind, items)
+    title = f"{C.SYSTEM_NAME} – {spec['label']}"
+    subtitle = filter_text(request.args)
+    sections = []
+    summary = None
+    if kind == "outcome":
+        sm = outcome_summary(items)
+        sections.append({"name": "Summary by outcome area",
+                         "headers": ["Outcome area", "Outcomes", "People benefited", "of whom women",
+                                     "Amount / value (Rs)"],
+                         "rows": [[r["area"], r["count"], int(r["people_benefited"]),
+                                   int(r["women_benefited"]), table_export.money(r["value"])]
+                                  for r in sm["rows"]],
+                         "widths": [40, 12, 16, 14, 18]})
+        summary = [("Outcomes", sm["total"]["count"]),
+                   ("People benefited", int(sm["total"]["people_benefited"])),
+                   ("Amount / value (Rs)", table_export.money(sm["total"]["value"]))]
+    sections.append({"name": spec["label"], "headers": headers, "rows": rows, "widths": widths})
+    if fmt == "xlsx":
+        buf = table_export.to_xlsx(title, subtitle, sections)
+    else:
+        if kind == "outcome":
+            # PDF: the long text columns would not fit; keep the key ones
+            keep = ["No.", spec["title_label"], spec["date_label"], "District / Region",
+                    "Outcome area", "Type of outcome", "Scheme / policy / institution",
+                    "Number of fishers / fish workers benefited", "Amount / estimated value (Rs)",
+                    "What changed (benefit, improvement or achievement)"]
+            idx = [headers.index(h) for h in keep]
+            sections[-1] = {"name": spec["label"],
+                            "headers": [headers[i] if headers[i] != "Number of fishers / fish workers benefited"
+                                        else "People benefited" for i in idx],
+                            "rows": [[r[i] for i in idx] for r in rows],
+                            "widths": [5, 22, 11, 14, 16, 12, 18, 10, 11, 45]}
+        else:
+            idx = list(range(4)) + [4 + i for i, fd in enumerate(spec["fields"])
+                                    if fd["type"] != "textarea"][:4]
+            sections[-1] = {"name": spec["label"], "headers": [headers[i] for i in idx],
+                            "rows": [[r[i] for i in idx] for r in rows]}
+        buf = table_export.to_pdf(title, subtitle, sections, summary)
+    name = f"DISHA_{spec['label'].replace(' ', '_').replace('.', '')}_{date.today():%Y%m%d}.{fmt}"
+    return send_file(buf, mimetype=table_export.MIMETYPES[fmt], as_attachment=True,
+                     download_name=name)
+
+
+def filter_text(args):
+    """Filters of a list page as one line for a download's subtitle."""
+    parts = []
+    for key in ("district", "year", "tag", "area", "occupation", "gender", "sector", "status",
+                "category", "scheme"):
+        if args.get(key):
+            parts.append(args[key])
+    if args.get("date_from") or args.get("date_to"):
+        fmt_d = lambda v: A.parse_day(v).strftime("%d %b %Y") if v else "…"   # noqa: E731
+        parts.append(f"{fmt_d(args.get('date_from'))} – {fmt_d(args.get('date_to'))}")
+    if args.get("q"):
+        parts.append(f"Search: {args['q']}")
+    return " · ".join(parts) or "All records"
 
 
 @app.route("/library/<kind>/new", methods=["GET", "POST"])
@@ -1434,7 +1594,14 @@ def library(kind):
 def library_new(kind):
     spec = library_kind(kind)
     if request.method == "GET":
-        return render_template("library_form.html", kind=kind, spec=spec, item=None)
+        # "Record an outcome" from a report fills in the report number and district
+        draft = None
+        if request.args.get("refs") or request.args.get("district"):
+            district = request.args.get("district", "")
+            draft = {"district": district if district in C.PERIODIC_DISTRICTS else "",
+                     "data": {"report_refs": ", ".join(
+                         str(n) for n in report_numbers(request.args.get("refs")))}}
+        return render_template("library_form.html", kind=kind, spec=spec, item=None, draft=draft)
     fields, uploads, errors = parse_library_form(kind, request.form, request.files)
     if errors:
         for e in errors:
@@ -1600,11 +1767,635 @@ def guide():
 
 
 # ─────────────────────────────────────────────
+# Beneficiary & Welfare Support (Phase 11, client suggestions 24.12.2026)
+# One profile per person with a unique ID (DB-00012) and a separate record
+# for every benefit received or applied for. Logged-in staff only (the
+# data names people); guests never see it. Anyone with an account can add
+# a person or a benefit; the person who added a record, an Approver or an
+# Admin can change it; only an Admin can delete a person.
+# ─────────────────────────────────────────────
+BEN_PROFILE_FIELDS = ("reg_no", "name", "age", "gender", "phone", "district", "block", "gp",
+                      "village", "occupation", "memberships", "membership_other", "remarks")
+BENEFIT_FIELDS = ("institution", "scheme", "sector", "level", "category", "nature", "amount",
+                  "quantity", "applied_date", "benefit_date", "status", "verification",
+                  "verified_by", "verified_on", "remarks")
+
+
+def beneficiary_data():
+    """(people, benefits), read once per request. Each person gets
+    `benefits` (their records) and the totals shown in the lists."""
+    if "beneficiary_data" not in g:
+        people = store.list_rows("beneficiaries")
+        benefits = store.list_rows("benefits")
+        by_id = {p["id"]: p for p in people}
+        for p in people:
+            p["benefits"] = []
+        for b in benefits:
+            p = by_id.get(b.get("beneficiary_id"))
+            b["person"] = p
+            if p:
+                p["benefits"].append(b)
+        for p in people:
+            got = [b for b in p["benefits"] if b["status"] in C.RECEIVED_STATUSES]
+            p["n_benefits"] = len(p["benefits"])
+            p["n_received"] = len(got)
+            p["received_value"] = sum(b.get("amount") or 0 for b in got)
+        g.beneficiary_data = (people, [b for b in benefits if b["person"]])
+    return g.beneficiary_data
+
+
+def welfare_totals(people, benefits):
+    got = [b for b in benefits if b["status"] in C.RECEIVED_STATUSES]
+    per_person = {}
+    for b in got:
+        per_person[b["beneficiary_id"]] = per_person.get(b["beneficiary_id"], 0) + 1
+    return {
+        "people": len(people),
+        "records": len(benefits),
+        "received": len(got),
+        "people_received": len(per_person),
+        "multiple": sum(1 for n in per_person.values() if n > 1),
+        "pending": sum(1 for b in benefits if b["status"] in
+                       ("Applied / Pending", "Approved but not received")),
+        "value": sum(b.get("amount") or 0 for b in got),
+        "women": sum(1 for p in people if p["gender"] == "Female"),
+    }
+
+
+def _norm(v):
+    return " ".join(str(v or "").lower().split())
+
+
+def benefit_matches(b, args):
+    for key in ("sector", "level", "category", "nature", "status"):
+        if args.get(key) and b.get(key) != args[key]:
+            return False
+    if args.get("scheme") and _norm(args["scheme"]) not in _norm(b.get("scheme")):
+        return False
+    if args.get("institution") and _norm(args["institution"]) not in _norm(b.get("institution")):
+        return False
+    when = b.get("benefit_date") or b.get("applied_date")
+    if args.get("date_from") and (not when or when < args["date_from"]):
+        return False
+    if args.get("date_to") and (not when or when > args["date_to"]):
+        return False
+    return True
+
+
+BENEFIT_FILTER_KEYS = ("sector", "level", "category", "nature", "status", "scheme",
+                       "institution", "date_from", "date_to")
+
+
+def person_matches(p, args):
+    for key in ("district", "occupation", "gender"):
+        if args.get(key) and p.get(key) != args[key]:
+            return False
+    if args.get("collective") and args["collective"] not in (p.get("memberships") or []):
+        return False
+    if args.get("block") and _norm(args["block"]) != _norm(p.get("block")):
+        return False
+    if args.get("multiple") and p["n_received"] < 2:
+        return False
+    q = _norm(args.get("q"))
+    if q:
+        hay = _norm(" ".join([p["code"], p["reg_no"], p["name"], p["phone"], p["village"],
+                              p["gp"], p["block"], p["district"]]
+                             + [b.get("scheme", "") + " " + b.get("institution", "")
+                                for b in p["benefits"]]))
+        if q not in hay:
+            return False
+    return True
+
+
+def filter_beneficiaries(people, benefits, args):
+    """(people shown, benefit records shown) for the filters in args."""
+    by_benefit = any(args.get(k) for k in BENEFIT_FILTER_KEYS)
+    ppl = [p for p in people if person_matches(p, args)
+           and (not by_benefit or any(benefit_matches(b, args) for b in p["benefits"]))]
+    ids = {p["id"] for p in ppl}
+    bens = [b for b in benefits if b["beneficiary_id"] in ids and benefit_matches(b, args)]
+    return ppl, bens
+
+
+def coverage(people, benefits):
+    """Scheme-wise, institution-wise, district-wise ... coverage tables."""
+    def group(key_fn, rows):
+        out = {}
+        for b in rows:
+            k = key_fn(b) or "(not given)"
+            e = out.setdefault(k, {"name": k, "records": 0, "people": set(), "received": 0,
+                                   "received_people": set(), "value": 0.0, "pending": 0})
+            e["records"] += 1
+            e["people"].add(b["beneficiary_id"])
+            if b["status"] in C.RECEIVED_STATUSES:
+                e["received"] += 1
+                e["received_people"].add(b["beneficiary_id"])
+                e["value"] += b.get("amount") or 0
+            elif b["status"] in ("Applied / Pending", "Approved but not received"):
+                e["pending"] += 1
+        res = []
+        for e in out.values():
+            e["people"] = len(e["people"])
+            e["received_people"] = len(e["received_people"])
+            res.append(e)
+        return sorted(res, key=lambda e: (-e["records"], e["name"]))
+
+    person = {p["id"]: p for p in people}
+    return {
+        "scheme": group(lambda b: b["scheme"], benefits),
+        "institution": group(lambda b: b["institution"], benefits),
+        "sector": group(lambda b: " / ".join(x for x in (b["sector"], b["level"]) if x), benefits),
+        "category": group(lambda b: b["category"], benefits),
+        "nature": group(lambda b: b["nature"], benefits),
+        "status": group(lambda b: b["status"], benefits),
+        "district": group(lambda b: person[b["beneficiary_id"]]["district"], benefits),
+        "occupation": group(lambda b: person[b["beneficiary_id"]]["occupation"], benefits),
+        "gender": group(lambda b: person[b["beneficiary_id"]]["gender"], benefits),
+        "multiple": sorted((p for p in people if p["n_received"] > 1),
+                           key=lambda p: (-p["n_received"], p["name"])),
+    }
+
+
+COVERAGE_TABLES = [
+    ("scheme", "Scheme-wise coverage", "Scheme / project / programme"),
+    ("institution", "Institution-wise coverage", "Department / institution"),
+    ("sector", "Government / Non-Government / CSR", "Type of support"),
+    ("category", "By category of benefit", "Category of benefit"),
+    ("nature", "By nature of support", "Nature of support"),
+    ("status", "By application / delivery status", "Status"),
+    ("district", "District-wise coverage", "District"),
+    ("occupation", "By occupation", "Occupation"),
+    ("gender", "By gender", "Gender"),
+]
+
+
+def can_change_person(p):
+    if not is_staff() or is_protected(p.get("created_by")):
+        return False
+    return is_admin() or role() == C.APPROVER or p.get("created_by") == session.get("username")
+
+
+def can_change_benefit(b):
+    return can_change_person(b)
+
+
+def get_person_or_404(person_id):
+    people, _ = beneficiary_data()
+    p = next((p for p in people if p["id"] == person_id), None)
+    if not p:
+        abort(404)
+    return p
+
+
+def parse_person_form(f):
+    errors = []
+    v = {k: " ".join(f.get(k, "").split())[:200] for k in
+         ("reg_no", "name", "gender", "phone", "district", "block", "gp", "village",
+          "occupation", "membership_other")}
+    v["remarks"] = f.get("remarks", "").strip()[:3000]
+    if not v["name"]:
+        errors.append("Please enter the name of the beneficiary.")
+    age = f.get("age", "").strip()
+    v["age"] = None
+    if age:
+        if age.isdigit() and 0 < int(age) < 120:
+            v["age"] = int(age)
+        else:
+            errors.append("Please enter the age in years (a number).")
+    if v["gender"] not in C.GENDERS:
+        v["gender"] = ""
+    if v["district"] not in C.DISTRICTS:
+        v["district"] = ""
+        errors.append("Please select the District.")
+    if v["occupation"] not in C.OCCUPATIONS:
+        v["occupation"] = ""
+        errors.append("Please select the primary occupation.")
+    v["memberships"] = [m for m in C.COLLECTIVES if m in f.getlist("memberships")]
+    return v, errors
+
+
+def possible_duplicates(v, exclude_id=None):
+    """(blocking, similar): the same registration number blocks; the same
+    name in the same village, or the same phone number, needs a tick."""
+    people, _ = beneficiary_data()
+    blocking, similar = [], []
+    for p in people:
+        if p["id"] == exclude_id:
+            continue
+        if v["reg_no"] and _norm(p["reg_no"]) == _norm(v["reg_no"]):
+            blocking.append(p)
+        elif ((_norm(p["name"]) == _norm(v["name"])
+               and _norm(p["village"]) == _norm(v["village"]) and p["district"] == v["district"])
+              or (v["phone"] and p["phone"]
+                  and p["phone"].replace(" ", "")[-10:] == v["phone"].replace(" ", "")[-10:])):
+            similar.append(p)
+    return blocking, similar
+
+
+@app.route("/beneficiaries")
+@staff_required
+def beneficiaries():
+    view = request.args.get("view", "people")
+    if view not in ("people", "benefits", "coverage"):
+        view = "people"
+    try:
+        people, benefits = beneficiary_data()
+    except StoreError as e:
+        flash(str(e), "error")
+        people, benefits = [], []
+    ppl, bens = filter_beneficiaries(people, benefits, request.args)
+    args = {k: v for k, v in request.args.items() if v and k != "view"}
+    schemes = sorted({b["scheme"] for b in benefits if b["scheme"]}, key=str.lower)
+    return render_template("beneficiaries.html", view=view, people=ppl, benefits=bens,
+                           total_people=len(people), totals=welfare_totals(ppl, bens),
+                           cov=coverage(ppl, bens) if view == "coverage" else None,
+                           f=request.args, args=args, schemes=schemes,
+                           filtered=bool(args), places=place_suggestions())
+
+
+@app.route("/beneficiaries/new", methods=["GET", "POST"])
+@staff_required
+def beneficiary_new():
+    if request.method == "GET":
+        return render_template("beneficiary_form.html", person=None, V={},
+                               places=place_suggestions())
+    v, errors = parse_person_form(request.form)
+    similar = []
+    try:
+        if not errors:
+            blocking, similar = possible_duplicates(v)
+            for p in blocking:
+                errors.append(f"Registration number {v['reg_no']} is already used by "
+                              f"{p['code']} {p['name']}. Add the benefit to that person instead.")
+            if similar and request.form.get("confirm_new") != "1":
+                errors.append("A similar person is already in the database. Check the list "
+                              "below; if this is a different person, tick the box and save again.")
+    except StoreError as e:
+        errors.append(str(e))
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return render_template("beneficiary_form.html", person=None, V=v, similar=similar,
+                               places=place_suggestions())
+    v.update(created_by=session.get("username"), created_by_name=session.get("display_name"),
+             history=[history_entry("Added")])
+    try:
+        new_id = store.save_row("beneficiaries", v)
+    except StoreError as e:
+        flash(str(e), "error")
+        return render_template("beneficiary_form.html", person=None, V=v,
+                               places=place_suggestions())
+    flash(f"Beneficiary added with ID {C.BENEFICIARY_PREFIX}{new_id:05d}. "
+          f"Now add the benefits this person received or applied for.")
+    return redirect(url_for("beneficiary_view", person_id=new_id))
+
+
+@app.route("/beneficiaries/<int:person_id>")
+@staff_required
+def beneficiary_view(person_id):
+    try:
+        p = get_person_or_404(person_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    return render_template("beneficiary.html", p=p, can_change=can_change_person(p),
+                           can_change_benefit=can_change_benefit)
+
+
+@app.route("/beneficiaries/<int:person_id>/edit", methods=["GET", "POST"])
+@staff_required
+def beneficiary_edit(person_id):
+    try:
+        p = get_person_or_404(person_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    if not can_change_person(p):
+        flash("Only the person who added this beneficiary, an Approver or an Admin can change it.",
+              "error")
+        return redirect(url_for("beneficiary_view", person_id=person_id))
+    if request.method == "GET":
+        return render_template("beneficiary_form.html", person=p, V=p, places=place_suggestions())
+    v, errors = parse_person_form(request.form)
+    similar = []
+    if not errors:
+        blocking, similar = possible_duplicates(v, exclude_id=person_id)
+        for o in blocking:
+            errors.append(f"Registration number {v['reg_no']} is already used by "
+                          f"{o['code']} {o['name']}.")
+        if similar and request.form.get("confirm_new") != "1":
+            errors.append("A similar person is already in the database. Check the list below; "
+                          "if this is a different person, tick the box and save again.")
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return render_template("beneficiary_form.html", person=p, V={**p, **v}, similar=similar,
+                               places=place_suggestions())
+    changed = [k for k in BEN_PROFILE_FIELDS if (v.get(k) or None) != (p.get(k) or None)]
+    v["history"] = list(p.get("history") or []) + [history_entry("Edited", "", changed)]
+    try:
+        store.save_row("beneficiaries", v, person_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiary_edit", person_id=person_id))
+    flash("Changes saved.")
+    return redirect(url_for("beneficiary_view", person_id=person_id))
+
+
+@app.route("/beneficiaries/<int:person_id>/delete", methods=["POST"])
+@staff_required
+def beneficiary_delete(person_id):
+    try:
+        p = get_person_or_404(person_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    if not is_admin() or is_protected(p.get("created_by")):
+        flash("Only an Admin can delete a beneficiary.", "error")
+        return redirect(url_for("beneficiary_view", person_id=person_id))
+    try:
+        store.delete_row("beneficiaries", person_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiary_view", person_id=person_id))
+    flash(f"{p['code']} {p['name']} and their {p['n_benefits']} benefit records were deleted.")
+    return redirect(url_for("beneficiaries"))
+
+
+def parse_benefit_form(f, files, existing=None):
+    errors = []
+    v = {k: " ".join(f.get(k, "").split())[:300] for k in
+         ("institution", "scheme", "sector", "level", "category", "nature", "quantity",
+          "status", "verification", "verified_by")}
+    v["remarks"] = f.get("remarks", "").strip()[:3000]
+    for k, opts in (("sector", C.BENEFIT_SECTORS), ("level", C.BENEFIT_LEVELS),
+                    ("category", C.BENEFIT_CATEGORIES), ("nature", C.BENEFIT_NATURES),
+                    ("status", C.BENEFIT_STATUSES), ("verification", C.VERIFICATION_STATUSES)):
+        if v[k] not in opts:
+            v[k] = ""
+    if not v["scheme"] and not v["institution"]:
+        errors.append("Please enter the scheme / programme name or the institution.")
+    if not v["status"]:
+        errors.append("Please select the application / delivery status.")
+    amount = f.get("amount", "").strip()
+    v["amount"] = None
+    if amount:
+        n = number_text(amount)
+        if n is None:
+            errors.append("Please enter the amount as a number (₹).")
+        else:
+            v["amount"] = float(n)
+    for k in ("applied_date", "benefit_date", "verified_on"):
+        d = f.get(k, "").strip()
+        v[k] = ""
+        if d:
+            if A.parse_day(d):
+                v[k] = d[:10]
+            else:
+                errors.append("Please enter a valid date.")
+    if v["status"] in C.RECEIVED_STATUSES and not v["benefit_date"]:
+        errors.append("Please enter the date the benefit was received.")
+    uploads = []
+    for dt in C.BENEFIT_DOC_TYPES:
+        for fs in files.getlist(f"files_{dt['key']}"):
+            if fs and fs.filename:
+                uploads.append((dt["key"], fs))
+    kept = []
+    if existing:
+        keep = set(f.getlist("keep_file"))
+        kept = [a for i, a in enumerate(existing.get("attachments") or []) if f"a{i}" in keep]
+    if len(kept) + len(uploads) > C.MAX_ATTACHMENTS:
+        errors.append(f"A benefit record can have at most {C.MAX_ATTACHMENTS} files.")
+    for _, fs in uploads:
+        ext = fs.filename.rsplit(".", 1)[-1].lower() if "." in fs.filename else ""
+        if ext not in C.ALLOWED_EXTENSIONS:
+            errors.append(f"File type not allowed: {fs.filename}")
+    v["attachments"] = kept
+    return v, uploads, errors
+
+
+@app.route("/beneficiaries/<int:person_id>/benefit/new", methods=["GET", "POST"])
+@staff_required
+def benefit_new(person_id):
+    try:
+        p = get_person_or_404(person_id)
+        _, benefits = beneficiary_data()
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    known = benefit_suggestions(benefits)
+    if request.method == "GET":
+        return render_template("benefit_form.html", p=p, b=None, V={}, known=known)
+    v, uploads, errors = parse_benefit_form(request.form, request.files)
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return render_template("benefit_form.html", p=p, b=None, V=v, known=known)
+    try:
+        v["attachments"] = save_uploads(uploads)
+        v.update(beneficiary_id=person_id, created_by=session.get("username"),
+                 created_by_name=session.get("display_name"), history=[history_entry("Added")])
+        store.save_row("benefits", v)
+    except StoreError as e:
+        flash(str(e), "error")
+        return render_template("benefit_form.html", p=p, b=None, V=v, known=known)
+    flash("Benefit record added.")
+    return redirect(url_for("beneficiary_view", person_id=person_id))
+
+
+def get_benefit_or_404(benefit_id):
+    _, benefits = beneficiary_data()
+    b = next((b for b in benefits if b["id"] == benefit_id), None)
+    if not b:
+        abort(404)
+    return b
+
+
+def benefit_suggestions(benefits):
+    """Scheme and institution names used before, so the spelling stays the same."""
+    return {"scheme": sorted({b["scheme"] for b in benefits if b["scheme"]}, key=str.lower),
+            "institution": sorted({b["institution"] for b in benefits if b["institution"]},
+                                  key=str.lower)}
+
+
+@app.route("/benefits/<int:benefit_id>/edit", methods=["GET", "POST"])
+@staff_required
+def benefit_edit(benefit_id):
+    try:
+        b = get_benefit_or_404(benefit_id)
+        _, benefits = beneficiary_data()
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    p = b["person"]
+    if not can_change_benefit(b):
+        flash("Only the person who added this record, an Approver or an Admin can change it.",
+              "error")
+        return redirect(url_for("beneficiary_view", person_id=p["id"]))
+    known = benefit_suggestions(benefits)
+    if request.method == "GET":
+        return render_template("benefit_form.html", p=p, b=b, V=b, known=known)
+    v, uploads, errors = parse_benefit_form(request.form, request.files, existing=b)
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return render_template("benefit_form.html", p=p, b=b, V={**b, **v}, known=known)
+    try:
+        v["attachments"] = v["attachments"] + save_uploads(uploads)
+        changed = [k for k in BENEFIT_FIELDS + ("attachments",)
+                   if (v.get(k) or None) != (b.get(k) or None)]
+        v["history"] = list(b.get("history") or []) + [history_entry("Edited", "", changed)]
+        store.save_row("benefits", v, benefit_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("benefit_edit", benefit_id=benefit_id))
+    flash("Changes saved.")
+    return redirect(url_for("beneficiary_view", person_id=p["id"]))
+
+
+@app.route("/benefits/<int:benefit_id>/delete", methods=["POST"])
+@staff_required
+def benefit_delete(benefit_id):
+    try:
+        b = get_benefit_or_404(benefit_id)
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    pid = b["person"]["id"]
+    if not (is_admin() or (b.get("created_by") == session.get("username")
+                           and not is_protected(b.get("created_by")))):
+        flash("Only the person who added this record, or an Admin, can delete it.", "error")
+        return redirect(url_for("beneficiary_view", person_id=pid))
+    try:
+        store.delete_row("benefits", benefit_id)
+        flash("Benefit record deleted.")
+    except StoreError as e:
+        flash(str(e), "error")
+    return redirect(url_for("beneficiary_view", person_id=pid))
+
+
+def _d(v):
+    day = A.parse_day(v)
+    return day.strftime("%d %b %Y") if day else ""
+
+
+def _money(v):
+    return table_export.money(v) if v not in (None, "") else ""
+
+
+def person_row(p):
+    return [p["code"], p["reg_no"], p["name"], p.get("age") or "", p["gender"], p["phone"],
+            p["district"], p["block"], p["gp"], p["village"], p["occupation"],
+            ", ".join(p["memberships"] + ([p["membership_other"]] if p["membership_other"] else [])),
+            p["n_benefits"], p["n_received"], _money(p["received_value"])]
+
+
+PERSON_HEADERS = ["Beneficiary ID", "Registration no.", "Name", "Age", "Gender", "Contact no.",
+                  "District", "Block", "GP", "Village", "Primary occupation", "Collectives",
+                  "Benefit records", "Benefits received", "Value received (Rs)"]
+
+
+def benefit_row(b):
+    p = b["person"]
+    return [b["id"], p["code"], p["name"], p["district"], p["village"], b["institution"],
+            b["scheme"], b["sector"], b["level"], b["category"], b["nature"],
+            _money(b.get("amount")), b["quantity"], _d(b["applied_date"]), _d(b["benefit_date"]),
+            b["status"], b["verification"], b["verified_by"], _d(b["verified_on"]),
+            len(b["attachments"]), b["remarks"]]
+
+
+BENEFIT_HEADERS = ["Record no.", "Beneficiary ID", "Name", "District", "Village",
+                   "Department / institution", "Scheme / programme", "Govt. / Non-Govt. / CSR",
+                   "Central / State / Other", "Category of benefit", "Nature of support",
+                   "Amount / value (Rs)", "Quantity / material", "Date applied", "Date received",
+                   "Status", "Verification", "Verified by", "Verified on", "Files", "Remarks"]
+
+
+def coverage_section(name, label, rows):
+    return {"name": name,
+            "headers": [label, "Records", "Unique beneficiaries", "Received", "People who received",
+                        "Pending", "Value received (Rs)"],
+            "rows": [[e["name"], e["records"], e["people"], e["received"], e["received_people"],
+                      e["pending"], _money(e["value"])] for e in rows],
+            "widths": [40, 10, 14, 10, 14, 10, 16]}
+
+
+@app.route("/beneficiaries/download/<fmt>")
+@staff_required
+def beneficiaries_download(fmt):
+    if fmt not in table_export.MIMETYPES:
+        abort(404)
+    if not download_allowed():
+        return redirect(url_for("beneficiaries"))
+    try:
+        people, benefits = beneficiary_data()
+    except StoreError as e:
+        flash(str(e), "error")
+        return redirect(url_for("beneficiaries"))
+    one = request.args.get("id", "")
+    if one.isdigit():
+        ppl = [p for p in people if p["id"] == int(one)]
+        bens = [b for b in benefits if b["beneficiary_id"] == int(one)]
+        if not ppl:
+            abort(404)
+        subtitle = f"{ppl[0]['code']} {ppl[0]['name']}"
+    else:
+        ppl, bens = filter_beneficiaries(people, benefits, request.args)
+        subtitle = filter_text(request.args)
+    tot = welfare_totals(ppl, bens)
+    cov = coverage(ppl, bens)
+    title = f"{C.SYSTEM_NAME} – Beneficiary & Welfare Support"
+    summary = [("Unique beneficiaries", tot["people"]), ("Benefit records", tot["records"]),
+               ("Benefits received", tot["received"]),
+               ("People with 2+ benefits", tot["multiple"]),
+               ("Value received (Rs)", _money(tot["value"]))]
+    multiple = {"name": "Beneficiaries with multiple benefits",
+                "headers": ["Beneficiary ID", "Name", "District", "Village", "Benefits received",
+                            "Value received (Rs)", "Schemes"],
+                "rows": [[p["code"], p["name"], p["district"], p["village"], p["n_received"],
+                          _money(p["received_value"]),
+                          "; ".join(dict.fromkeys(b["scheme"] or b["institution"]
+                                                  for b in p["benefits"]
+                                                  if b["status"] in C.RECEIVED_STATUSES))]
+                         for p in cov["multiple"]],
+                "widths": [14, 26, 18, 18, 12, 16, 60]}
+    people_sec = {"name": "Beneficiaries", "headers": PERSON_HEADERS,
+                  "rows": [person_row(p) for p in ppl],
+                  "widths": [13, 16, 24, 6, 9, 14, 18, 14, 14, 16, 16, 20, 9, 9, 14]}
+    benefit_sec = {"name": "Benefit records", "headers": BENEFIT_HEADERS,
+                   "rows": [benefit_row(b) for b in bens],
+                   "widths": [8, 13, 22, 16, 16, 24, 26, 14, 16, 18, 16, 13, 16, 12, 12, 18, 16,
+                              14, 12, 6, 30]}
+    cov_secs = [coverage_section(n, lbl, cov[k]) for k, n, lbl in COVERAGE_TABLES]
+    if fmt == "xlsx":
+        summary_sec = {"name": "Summary", "headers": ["Measure", "Value"],
+                       "rows": [[k, v] for k, v in summary], "widths": [34, 18]}
+        buf = table_export.to_xlsx(title, subtitle, [summary_sec, people_sec, benefit_sec,
+                                                     multiple] + cov_secs)
+    else:
+        # PDF: the columns that fit on a landscape page
+        pick = lambda sec, cols, widths: {   # noqa: E731
+            "name": sec["name"], "headers": [sec["headers"][i] for i in cols],
+            "rows": [[r[i] for i in cols] for r in sec["rows"]], "widths": widths}
+        sections = [pick(people_sec, [0, 2, 3, 4, 6, 7, 9, 10, 11, 13, 14],
+                         [11, 22, 5, 8, 16, 13, 15, 14, 16, 9, 12])]
+        sections.append(pick(benefit_sec, [1, 2, 5, 6, 7, 9, 10, 11, 14, 15, 16],
+                             [11, 17, 19, 20, 14, 15, 12, 11, 11, 15, 14]))
+        if multiple["rows"]:
+            sections.append(multiple)
+        sections += [s for s in cov_secs if s["rows"]] if not one.isdigit() else []
+        buf = table_export.to_pdf(title, subtitle, sections, summary)
+    stem = f"DISHA_Beneficiary_{ppl[0]['code']}" if one.isdigit() else "DISHA_Beneficiaries"
+    return send_file(buf, mimetype=table_export.MIMETYPES[fmt], as_attachment=True,
+                     download_name=f"{stem}_{date.today():%Y%m%d}.{fmt}")
+
+
+# ─────────────────────────────────────────────
 # Files, health and API
 # ─────────────────────────────────────────────
 # The Media page shows many photos at once and each one is checked here, so
 # the list of reports is kept for a few seconds instead of read every time.
-_FILE_CHECK_CACHE = {"at": 0.0, "reports": None, "library": None}
+_FILE_CHECK_CACHE = {"at": 0.0, "reports": None, "library": None, "benefits": None}
 FILE_CHECK_SECONDS = 30
 
 
@@ -1633,6 +2424,14 @@ def file_in_visible_report(path):
         for f in (r.get("attachments") or []) + (r.get("archive_refs") or [])))
 
 
+def file_in_benefits(path):
+    """Benefit documents: logged-in staff only."""
+    if not is_staff():
+        return False
+    return _found("benefits", lambda: store.list_rows("benefits"), lambda rows: any(
+        f.get("path") == path for b in rows for f in b.get("attachments") or []))
+
+
 def file_in_library(path):
     return _found("library", store.list_library, lambda items: any(
         f.get("path") == path for it in items for f in it.get("attachments") or []))
@@ -1645,7 +2444,7 @@ def uploaded_file(path):
         abort(403)
     # Only files that belong to a report this user can see, or to a Case
     # Study / Govt. Scheme / News & Media entry
-    if not (file_in_visible_report(path) or file_in_library(path)):
+    if not (file_in_visible_report(path) or file_in_library(path) or file_in_benefits(path)):
         abort(404)
     if b2.ENABLED:
         # Private bucket: a signed link that stops working after 10 minutes
@@ -1804,7 +2603,8 @@ def reset_data():
         flash(str(e), "error")
         return redirect(url_for("backup_page"))
     msg = (f"Fresh start done: removed {removed['reports']} reports, "
-           f"{removed['library_items']} Case Study / Scheme / News entries and "
+           f"{removed['library_items']} Case Study / Scheme / News / Outcome entries, "
+           f"{removed.get('beneficiaries', 0)} beneficiaries and "
            f"{removed['app_users']} user accounts.")
     if files:
         msg += f" {files} uploaded files were deleted."
